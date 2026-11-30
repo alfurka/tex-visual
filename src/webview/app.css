@@ -36,6 +36,16 @@ body { margin: 0; padding: 0 !important; background: var(--tv-bg); color: var(--
 .cm-editor .cm-selectionBackground,
 .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--tv-sel); }
 
+/* ---------- source line numbers, in the margin (lines.js puts each beside the row its line begins on) */
+.tv-numbered .cm-content { padding-left: 42px; }
+.tv-linenos { pointer-events: none; }
+.tv-lineno {
+  transform: translate(-100%, -50%); padding-right: 10px; white-space: nowrap; user-select: none;
+  font-family: var(--tv-mono); font-size: calc(var(--tv-size) * 0.64); line-height: 1; font-style: normal; font-weight: normal;
+  font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--tv-dim) 70%, transparent);
+}
+.tv-lineno-active { color: var(--tv-fg); }
+
 /* ---------- source fragments shown inside the visual view */
 .tv-cs, .tv-src { font-family: var(--tv-mono); font-size: 0.8em; color: var(--tv-dim); font-style: normal; font-weight: normal; }
 .tv-math-src { background: var(--tv-tint); border-radius: 3px; padding: 1px 0; color: var(--tv-fg); }

@@ -112,6 +112,7 @@ class TexVisualProvider {
       fontFamily: c.get('fontFamily', ''),
       maxWidth: c.get('maxWidth', 46),
       followCursor: c.get('followCursor', true),
+      lineNumbers: c.get('lineNumbers', true),
     };
   }
 

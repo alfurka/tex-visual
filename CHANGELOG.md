@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+- The line numbers of the source are in the left margin, so you can tell where you are in the
+  file while you read the rendered page. In the visual view a line is numbered beside the row of
+  text it begins on: a paragraph written on four lines carries four numbers, wherever the page
+  breaks its rows. Where two lines begin on the same row the first is shown, unless the cursor is
+  in the second. A table, a figure, a display or the folded preamble carries the number of its
+  first line. The number of the cursor's line is darker. The `</>` source view numbers every line.
+  `texVisual.lineNumbers` turns the numbers off.
+- The text starts 12px further from the left edge of the pane, to make room for the numbers.
+
 ## 0.3.1
 
 - Saving from the visual editor compiles again. LaTeX Workshop builds only while a text editor is

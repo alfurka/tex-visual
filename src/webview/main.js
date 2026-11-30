@@ -14,6 +14,7 @@ import {
 import { LIST_ENVS } from './latex.js';
 import { figureStats, invalidateAssets } from './figures.js';
 import { texComplete } from './complete.js';
+import { lineNumbers } from './lines.js';
 
 const vscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
 const post = (m) => { if (vscode) vscode.postMessage(m); };
@@ -216,6 +217,8 @@ const highlight = HighlightStyle.define([
 // ------------------------------------------------------------------ setup
 
 const darkCompartment = new Compartment();
+const linesCompartment = new Compartment();
+let showLines = true;      // texVisual.lineNumbers
 const isDark = () => /vscode-dark|vscode-high-contrast(?!-light)/.test(document.body.className) || document.body.dataset.theme === 'dark';
 
 let cursorTimer = null;
@@ -250,6 +253,7 @@ function create(msg) {
       ]),
       EditorView.editorAttributes.compute([modeField], (s) => ({ class: s.field(modeField).source ? 'tv-source-mode' : 'tv-visual-mode' })),
       darkCompartment.of(EditorView.darkTheme.of(isDark())),
+      linesCompartment.of(showLines ? lineNumbers : []),
       EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'off', autocapitalize: 'off' }),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) {
@@ -299,6 +303,7 @@ function debugState() {
     mathErrors: root.querySelectorAll('.tv-math-err').length,
     refs: [...root.querySelectorAll('.tv-ref')].map((n) => n.textContent),
     cites: [...root.querySelectorAll('.tv-cite')].map((n) => n.textContent),
+    lineNumbers: [...root.querySelectorAll('.tv-lineno')].map((n) => Number(n.textContent)),
     figures: root.querySelectorAll('.tv-figure img').length,
     inputTables: root.querySelectorAll('.tv-tablewrap[data-input] .tv-table').length,
     references: root.querySelectorAll('.tv-refs-entry').length,
@@ -367,6 +372,11 @@ function applyConfig(cfg) {
   if (cfg.maxWidth) st.setProperty('--tv-width', cfg.maxWidth + 'rem');
   if (cfg.fontFamily) st.setProperty('--tv-font', cfg.fontFamily);
   else st.removeProperty('--tv-font');
+  const lines = cfg.lineNumbers !== false;
+  if (lines !== showLines) {
+    showLines = lines;
+    if (view) view.dispatch({ effects: linesCompartment.reconfigure(showLines ? lineNumbers : []) });
+  }
 }
 applyConfig(window.__TV__ && window.__TV__.config);
 

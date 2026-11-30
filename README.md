@@ -153,6 +153,7 @@ tokenizes the file on each change (a couple of milliseconds for a typical paper)
 | `texVisual.fontSize` | `16` | body font size in pixels |
 | `texVisual.fontFamily` | `""` | CSS `font-family` for body text (default: Charter, Palatino, Georgia) |
 | `texVisual.maxWidth` | `46` | width of the text column, in rem |
+| `texVisual.lineNumbers` | `true` | line numbers of the source in the left margin |
 | `texVisual.followCursor` | `true` | keep the visual editor and a text editor on the same file scrolled together |
 | `texVisual.buildOnSave` | `true` | compile with the LaTeX Workshop recipe when a file is saved from the visual editor |
 
