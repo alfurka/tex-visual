@@ -141,10 +141,12 @@ class TexVisualProvider {
 
     if (document.uri.scheme === 'file') {
       const watcher = vscode.workspace.createFileSystemWatcher(
-        new vscode.RelativePattern(docDir, '**/*.{aux,bib,tex,pdf,png,jpg,jpeg,svg}'));
+        new vscode.RelativePattern(docDir, '**/*.{aux,bib,tex,sty,txt,pdf,png,jpg,jpeg,svg}'));
       const onFile = (uri) => {
         const rel = path.relative(docDir.fsPath, uri.fsPath).split(path.sep).join('/');
-        if (/\.(aux|bib|tex)$/i.test(rel)) this.scheduleRefresh(st, 400);
+        // a .txt counts when the preamble pulls it in: macros written out by a statistics script
+        if (/\.(aux|bib|tex|sty)$/i.test(rel) || (st.preambleFiles || []).includes(uri.fsPath)) this.scheduleRefresh(st, 400);
+        else if (/\.txt$/i.test(rel)) return;
         else {
           st.changedAssets.add(rel);
           if (st.assetTimer) clearTimeout(st.assetTimer);
@@ -259,8 +261,8 @@ class TexVisualProvider {
     const file = e.document.uri.scheme === 'file' ? e.document.uri.fsPath : null;
     for (const st of this.panels) {
       if (st.document !== e.document) {
-        // a file this document \\input's is being edited elsewhere: redraw it as it changes
-        if (file && st.ready && st.inputFiles && Object.values(st.inputFiles).includes(file)) this.scheduleRefresh(st, 150);
+        // a file this document \\input's, or one its preamble pulls in, is being edited elsewhere: redraw as it changes
+        if (file && st.ready && (Object.values(st.inputFiles || {}).includes(file) || (st.preambleFiles || []).includes(file))) this.scheduleRefresh(st, 150);
         continue;
       }
       if (!st.ready || st.applying) continue;
@@ -388,7 +390,9 @@ class TexVisualProvider {
       try {
         const data = await gatherExternal(st.document);
         st.inputFiles = data.inputFiles;
+        st.preambleFiles = data.preambleFiles;
         delete data.inputFiles;
+        delete data.preambleFiles;
         const sig = JSON.stringify(data);
         if (sig === st.externalSig) return;
         st.externalSig = sig;

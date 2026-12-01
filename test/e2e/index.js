@@ -124,6 +124,29 @@ async function run() {
     check('sub-file: label resolved from .aux', ss && ss.refs[0] === '(7)', ss && ss.refs);
     check('sub-file: citations resolved from .bib', ss && ss.cites[0] === 'Knuth (1984)' && ss.cites[1] === '(Able et al., 2020)', ss && ss.cites);
 
+    // a preamble split over files: a macro two \\input's away, a bibliography named in a package
+    // kept beside the document, and the view following the macro file as a script rewrites it
+    fs.mkdirSync(path.join(dir, 'macros'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'style'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'macros', 'coefficients.tex'), '\\input{macros/reg_coef.txt}\n');
+    const coef = path.join(dir, 'macros', 'reg_coef.txt');
+    fs.writeFileSync(coef, '\\newcommand{\\CoefThree}{$0.191$}\n');
+    fs.writeFileSync(path.join(dir, 'style', 'references.sty'), '\\RequirePackage[style=apa]{biblatex}\n\\addbibresource{refs.bib}\n');
+    const split = path.join(dir, 'split.tex');
+    fs.writeFileSync(split, '\\documentclass{article}\n\\usepackage{style/references}\n\\input{macros/coefficients.tex}\n\\begin{document}\nOur estimate is \\CoefThree{} \\parencite{knuth1984}.\n\\end{document}\n');
+    await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(split), 'texVisual.editor');
+    let ps = null;
+    for (let i = 0; i < 30; i++) {
+      await sleep(400);
+      ps = await dbg({ op: 'state' });
+      if (ps && ps.text.includes('\\CoefThree') && ps.katex === 1 && ps.cites[0] === '(Knuth, 1984)') break;
+    }
+    check('split preamble: macro from a nested \\input', ps && ps.katex === 1 && ps.mathErrors === 0, ps && { katex: ps.katex, mathErrors: ps.mathErrors });
+    check('split preamble: bibliography named in a local package', ps && ps.cites[0] === '(Knuth, 1984)', ps && ps.cites);
+    fs.writeFileSync(coef, '\\newcommand{\\CoefThree}{$0.191$ ($0.02$)}\n');
+    for (let i = 0; i < 30 && !(ps && ps.katex === 2); i++) { await sleep(400); ps = await dbg({ op: 'state' }); }
+    check('split preamble: the view follows the macro file as it is rewritten', ps && ps.katex === 2, ps && ps.katex);
+
     // a table kept in its own file is drawn in place, numbered, and redrawn when the file changes;
     // \\bibliography lists the cited entries
     fs.mkdirSync(path.join(dir, 'tables'), { recursive: true });

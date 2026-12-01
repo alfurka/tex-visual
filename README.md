@@ -77,7 +77,9 @@ To make the visual editor the default for `.tex` files, add this to your setting
 - **Math.** `$…$`, `\(…\)`, `\[…\]`, `$$…$$`, `equation`, `align`, `gather`, `alignat`, `multline`
   and their starred forms, through KaTeX. Your `\newcommand`, `\def`, `\DeclareMathOperator` and
   `\DeclarePairedDelimiter` definitions are picked up from the preamble, including the preamble of
-  the root file when you are editing an `\input` file.
+  the root file when you are editing an `\input` file. Files the preamble pulls in are read too:
+  an `\input` and the files it names in turn, and a package of your own kept beside the root file
+  (`\usepackage{style/macros}` with a `style/macros.sty` there).
 - **Numbering.** Sections, equations (per row in `align`), theorem-like environments from
   `\newtheorem` (shared and section-wise counters included), figures, subfigures, tables and
   `enumerate` items are numbered from the source. `\ref`, `\eqref`, `\cref` and `\autoref` show

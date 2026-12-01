@@ -16,10 +16,21 @@ export function setMacros(defs, meta = null) {
   if (sig === macroSig) return false;
   macroSig = sig;
   macros = {};
+  const opts = { macros, globalGroup: true, throwOnError: true, strict: 'ignore' };
   for (const d of defs) {
+    const was = macros[d.name];
     for (const cmd of ['\\newcommand', '\\renewcommand']) {
       try {
-        katex.renderToString(cmd + d.tex, { macros, globalGroup: true, throwOnError: true, strict: 'ignore' });
+        katex.renderToString(cmd + d.tex, opts);
+        // What replaces a command KaTeX knows has to run here too: \renewcommand{\epsilon}{\varepsilon}
+        // does. A package's \renewcommand{\small}{\fontsize{9}{11}\selectfont} does not, and with it
+        // every formula that says \small would be an error; then what was there stays.
+        if (cmd === '\\renewcommand') {
+          const n = /^\{[^{}]*\}\[(\d)\]/.exec(d.tex);
+          try { katex.renderToString(d.name + '{x}'.repeat(n ? Number(n[1]) : 0), opts); } catch (e) {
+            if (was === undefined) delete macros[d.name]; else macros[d.name] = was;
+          }
+        }
         break;
       } catch (e) { /* try \renewcommand, else skip this definition */ }
     }

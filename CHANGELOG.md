@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.2
+
+- Fixed: a macro defined in a file that the preamble reaches through a second `\input` was not
+  found, and stayed on the page as dim source. A hand-written `macros.tex` that collects the
+  files a statistics script writes, one per table, is such a case. An `\input` in the preamble is
+  now followed into the files it names in turn, four levels deep.
+- Fixed: `\addbibresource` written in a package of your own was not found, so every citation
+  stayed a raw command. A package kept beside the root file, such as
+  `\usepackage{style/references}` with a `style/references.sty` there, is now read like a file
+  the preamble inputs: its bibliography, macros, colors and theorem names all reach the editor.
+  Packages of the TeX installation are not looked for.
+- The view follows these files as they change, a `.txt` of macros that a script rewrites included,
+  and shows what you type in one that is open in another tab before it is saved.
+  ([#2](https://github.com/hugosantanna/tex-visual/issues/2))
+- A redefinition that KaTeX cannot run no longer breaks the command it replaces. A poster package
+  that sets `\small` with `\fontsize` made every formula that says `\small` an error; now KaTeX's
+  own `\small` stays. `\renewcommand{\epsilon}{\varepsilon}` works as it did.
+- Fixed: a table in its own file was not drawn when a comment in that file mentioned
+  `\documentclass` (say, a note on how to compile it alone). Only a real `\documentclass` makes a
+  file a document of its own.
+
 ## 0.4.1
 
 - A comment macro looks the way it prints. With
