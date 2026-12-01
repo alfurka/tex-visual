@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.1
+
+- A comment macro looks the way it prints. With
+  `\newcommand{\hugo}[1]{\textcolor{red}{\textbf{[Hugo: #1]}}}`, `\hugo{check this}` was red text
+  and nothing else; now it is a bold red **[Hugo: check this]**, as in the PDF. A macro of your
+  own that takes one argument brings its font along (`\textbf`, `\textit`, `\texttt`…, or a
+  switch such as `\bfseries`) and shows the text its body writes around the argument, in text,
+  table cells and captions. With the cursor inside, the source shows as before. A macro that
+  builds something other than text around its argument (a table row, a box, a picture) is left
+  as it was.
+
 ## 0.4.0
 
 - The line numbers of the source are in the left margin, so you can tell where you are in the

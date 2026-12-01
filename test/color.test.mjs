@@ -100,6 +100,31 @@ test('HTML for widgets: spans that nest, and close where the group does', () => 
   assert.equal(texToHtml('\\response{x}', { meta: s.meta }), `${span('#005aa0')}x</span>`);
 });
 
+test('a comment macro shows what it prints: its font, and the text it writes around its argument', () => {
+  const s = scan([
+    '\\definecolor{ugared}{HTML}{BA0C2F}',
+    '\\newcommand{\\hugo}[1]{\\textcolor{ugared}{\\textbf{[Hugo: #1]}}}',
+    '\\newcommand{\\sw}[1]{{\\color{blue}\\bfseries [SW: #1]}}',      // a font switch reaches the end of its group
+    '\\newcommand{\\todo}[1]{\\textbf{TODO:} #1}',
+    '\\newcommand{\\via}[1]{\\hugo{#1}}',                            // a macro built on another one
+    '\\newcommand{\\figref}[1]{Figure~\\ref{fig:#1}}',               // the argument is a key, not text
+    '\\newcommand{\\twice}[1]{#1 and #1}',
+    '\\begin{document}', '\\hugo{note} \\sw{note}', '',
+  ].join('\n'));
+  const by = (name) => s.tokens.find((t) => t.type === 'style' && t.name === name);
+  assert.deepEqual([by('hugo').color, by('hugo').font], ['#ba0c2f', ['b']]);
+  assert.deepEqual([by('sw').color, by('sw').font], ['#0000ff', ['b']]);
+  const html = (tex) => texToHtml(tex, { meta: s.meta });
+  const red = (x) => `<span class="tv-color" style="--tv-c:#ba0c2f;"><strong>${x}</strong></span>`;
+  const blue = (x) => `<span class="tv-color" style="--tv-c:#0000ff;"><strong>${x}</strong></span>`;
+  assert.equal(html('a \\hugo{note} b'), `a ${red('[Hugo: ')}${red('note')}${red(']')} b`);
+  assert.equal(html('\\sw{note}'), `${blue('[SW: ')}${blue('note')}${blue(']')}`);
+  assert.equal(html('\\todo{fix}'), '<strong>TODO:</strong> fix');
+  assert.equal(html('\\via{note}').replace(/<[^>]*>/g, ''), '[Hugo: note]');
+  assert.equal(html('\\figref{map} \\twice{x}'), 'map x');
+  assert.equal(s.meta.wrapMacros.figref.tmpl, undefined);
+});
+
 test('math: KaTeX is given the color an xcolor name or a mix stands for', () => {
   const s = scan(DOC);
   setMacros(s.meta.defs, s.meta);

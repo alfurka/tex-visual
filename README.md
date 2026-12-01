@@ -113,7 +113,9 @@ To make the visual editor the default for `.tex` files, add this to your setting
   side with their (a), (b) captions, and font-size switches such as `\small` in front of a table
   are honoured.
 - **Your own macros.** Besides math macros, a macro used in running text shows what it stands
-  for: `\newcommand{\nObs}{11,672}` reads as 11,672.
+  for: `\newcommand{\nObs}{11,672}` reads as 11,672. A comment macro reads as it prints: with
+  `\newcommand{\hugo}[1]{\textcolor{red}{\textbf{[Hugo: #1]}}}`, `\hugo{check this}` is a bold
+  red **[Hugo: check this]**.
 - **Typography.** `~`, `--`, `---`, TeX quotes, accents such as `\"o` and `\'e`, and escaped
   characters are shown as the characters they produce.
 

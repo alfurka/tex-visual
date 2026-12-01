@@ -201,20 +201,44 @@ function scopeEnd(text, i) {
   return text.length;
 }
 
+// Font switches, and the command each one stands for: {\bfseries x} is \textbf{x}.
+const FONT_SW = {
+  bfseries: 'textbf', bf: 'textbf', itshape: 'textit', it: 'textit', slshape: 'textsl', em: 'emph',
+  scshape: 'textsc', sc: 'textsc', ttfamily: 'texttt', tt: 'texttt', sffamily: 'textsf', sf: 'textsf',
+};
+const FONT_KIND = new Set(['b', 'em', 'sc', 'tt', 'sf', 'u']);
+const WRAP_TEXT = new Set(['style', 'colorsw', 'sym', 'math', 'ref', 'cite', 'url', 'verb']);   // tokens the body of a macro drawn in the text may hold
+
 /**
  * What a macro that wraps its argument does to it: the color, background and strike-through in
  * force at #1 in \newcommand{\edit}[1]{\textcolor{blue}{#1}}, {\color{blue}\bfseries #1} or
- * \textcolor{red}{\sout{#1}}.
+ * \textcolor{red}{\sout{#1}}, and the fonts (`font`, a list of style kinds). `tmpl` is the body
+ * of a macro that uses its argument once, kept for what it writes around it: the "[Hugo: " and
+ * "]" of \newcommand{\hugo}[1]{\textcolor{red}{\textbf{[Hugo: #1]}}}.
  */
 function wrapStyle(body, meta) {
-  const at = body.indexOf('#1'), st = {};
+  // a font switch is read as the command it stands for, up to the end of its group
+  const sw = scan(body, { fragment: true, meta }).tokens.filter((t) => t.type === 'cs' && has(FONT_SW, t.name));
+  for (const t of sw.reverse()) {
+    const e = scopeEnd(body, t.to);
+    body = `${body.slice(0, t.from)}\\${FONT_SW[t.name]}{${body.slice(skipSpace(body, t.to), e)}}${body.slice(e)}`;
+  }
+  const at = body.indexOf('#1'), st = {}, font = [];
+  // The body can be drawn when it is text and styles around an argument used once. One that
+  // builds a table row, a box or a picture is left alone: \multicolumn{2}{l}{#1} \\.
+  let text = body.indexOf('#1', at + 2) < 0 && !/(^|[^\\])&/.test(body);
   for (const t of scan(body, { fragment: true, meta }).tokens) {
     if (t.type === 'style' && t.inner.from <= at && at < t.inner.to) {
       if (t.color) st.color = t.color;
       if (t.bg) st.bg = t.bg;
       if (t.kind === 'strike' || t.strike) st.strike = true;
+      for (const k of t.font || [t.kind]) if (FONT_KIND.has(k) && !font.includes(k)) font.push(k);
     } else if (t.type === 'colorsw' && t.color && t.to <= at && at < t.scopeTo) st.color = t.color;
+    else if (t.from <= at && at < t.to) text = false;     // a key, a path, a formula: \ref{fig:#1}
+    if (t.type === 'cs' ? !(t.br || HIDE.has(t.name) || has(meta.textMacros, t.name)) : t.type === 'raw' ? !HIDE_RAW.has(t.name) : !WRAP_TEXT.has(t.type)) text = false;
   }
+  if (font.length) st.font = font;
+  if (text) st.tmpl = body;
   return st;
 }
 

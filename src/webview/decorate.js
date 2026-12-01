@@ -3,7 +3,7 @@
 import { Decoration, WidgetType, EditorView, showTooltip } from '@codemirror/view';
 import { StateField, StateEffect } from '@codemirror/state';
 import { scan, number, softBreaks, LIST_ENVS, HIDE, HIDE_RAW, FLOATS, SUBFLOATS } from './latex.js';
-import { renderMath, texToHtml, tabularHtml, titleHtml, inputHtml, referencesHtml, macroHtml, setMacros, esc, withGlue, isMathError, colorAttrs } from './render.js';
+import { renderMath, texToHtml, tabularHtml, titleHtml, inputHtml, referencesHtml, macroHtml, wrapParts, setMacros, esc, withGlue, isMathError, colorAttrs } from './render.js';
 import { FigureWidget } from './figures.js';
 
 // ------------------------------------------------------------------ state
@@ -693,6 +693,7 @@ function build(state) {
         const rev = touch(t.from, t.to);
         const cls = STYLE_CLASS[t.kind];
         if (cls) mark(t.inner.from, t.inner.to, cls);
+        if (t.font) for (const k of t.font) mark(t.inner.from, t.inner.to, STYLE_CLASS[k]);   // a macro of the document's that sets its argument in bold
         paint(t.inner.from, t.inner.to, t);
         if (t.kind === 'caption') {
           const cls = 'tv-caption' + (t.inner.to - t.inner.from > LONG_CAPTION ? ' tv-caption-long' : '');
@@ -704,11 +705,15 @@ function build(state) {
           mark(t.open.from, t.open.to, 'tv-cs');
           mark(t.close.from, t.close.to, 'tv-cs');
         } else {
+          // what a macro of the document's writes around its argument: the "[Hugo: " and "]" of \hugo{…}
+          const [before, after] = wrapParts(t, ctx);
           if (t.kind === 'caption' && t.num) widget(t.open.from, t.open.to, new HtmlWidget(`${t.floatName} ${esc(t.num)}:&nbsp;`, 'tv-caption-label'));
           else if (t.kind === 'caption' && t.sub) widget(t.open.from, t.open.to, new HtmlWidget(`${esc(t.sub)}&nbsp;`, 'tv-caption-label tv-subcaption-label'));
           else if (t.kind === 'fn') widget(t.open.from, t.open.to, new HtmlWidget('note', 'tv-fn-mark'));
+          else if (before) widget(t.open.from, t.open.to, new HtmlWidget(before, 'tv-macro', 'span', -1, { title: '\\' + t.name }));
           else hide(t.open.from, t.open.to);
-          hide(t.close.from, t.close.to);
+          if (after) widget(t.close.from, t.close.to, new HtmlWidget(after, 'tv-macro', 'span', -1, { title: '\\' + t.name }));
+          else hide(t.close.from, t.close.to);
         }
         break;
       }

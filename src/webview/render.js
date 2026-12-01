@@ -110,6 +110,44 @@ export function colorAttrs(t) {
   };
 }
 
+const SLOT = '';        // stands for #1 while the body of a macro is drawn
+const NO_PARTS = ['', ''];
+const VOID_TAG = new Set(['br', 'hr', 'img', 'input', 'wbr']);
+const partsOf = new WeakMap();  // ctx -> Map(macro body -> [before, after])
+
+/**
+ * What a macro of the document's own writes around its argument, as [before, after] HTML: the
+ * "[Hugo: " and "]" of \newcommand{\hugo}[1]{\textcolor{red}{\textbf{[Hugo: #1]}}}, each in the
+ * color and font the body gives it. Empty strings for a macro that writes nothing there.
+ */
+export function wrapParts(t, ctx = {}) {
+  if (!t.tmpl) return NO_PARTS;
+  let made = partsOf.get(ctx);
+  if (!made) partsOf.set(ctx, made = new Map());
+  let parts = made.get(t.tmpl);
+  if (!parts) made.set(t.tmpl, parts = splitBody(t.tmpl, ctx));
+  return parts;
+}
+
+function splitBody(body, ctx) {
+  const depth = ctx.macroDepth || 0;
+  if (depth > 4) return NO_PARTS;
+  const html = texToHtml(body.replace('#1', SLOT), Object.assign({}, ctx, { macroDepth: depth + 1 }));
+  const at = html.indexOf(SLOT);
+  if (at < 0 || html.includes(SLOT, at + 1)) return NO_PARTS;
+  // the elements open where the argument goes are closed after what comes before it, and opened again for what follows
+  const open = [];
+  for (const m of html.slice(0, at).matchAll(/<(\/?)([a-zA-Z][\w-]*)[^>]*?(\/?)>/g)) {
+    if (m[1]) open.pop();
+    else if (!m[3] && !VOID_TAG.has(m[2])) open.push(m);
+  }
+  const shown = (h) => (/\S/.test(h.replace(/<[^>]*>/g, '')) ? h : '');
+  return [
+    shown(html.slice(0, at) + open.map((m) => `</${m[2]}>`).reverse().join('')),
+    shown(open.map((m) => m[0]).join('') + html.slice(at + 1)),
+  ];
+}
+
 /**
  * Convert a short run of LaTeX text to HTML. ctx may provide refText(key, name) and
  * citeText(token) for cross references.
@@ -133,8 +171,11 @@ export function texToHtml(src, ctx = {}) {
         }
         const tag = t.type === 'section' ? STYLE_TAG.b : STYLE_TAG[t.kind] || ['', ''];
         const c = colorAttrs(t);
-        ev.push({ from: t.open.from, to: t.open.to, html: (c ? `<span class="${c.class}" style="${c.style}">` : '') + tag[0] });
-        ev.push({ from: t.close.from, to: t.close.to, html: tag[1] + (c ? '</span>' : '') });
+        // a macro of the document's: the fonts it sets its argument in, and what it writes around it
+        const font = (t.font || []).map((k) => STYLE_TAG[k]);
+        const [before, after] = wrapParts(t, ctx);
+        ev.push({ from: t.open.from, to: t.open.to, html: before + (c ? `<span class="${c.class}" style="${c.style}">` : '') + tag[0] + font.map((f) => f[0]).join('') });
+        ev.push({ from: t.close.from, to: t.close.to, html: font.map((f) => f[1]).reverse().join('') + tag[1] + (c ? '</span>' : '') + after });
         break;
       }
       case 'colorsw': {          // \color{…}: a span from the command to the end of its group

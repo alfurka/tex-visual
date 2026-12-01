@@ -2,7 +2,7 @@
   "name": "tex-visual",
   "displayName": "TeX Visual",
   "description": "Overleaf-style visual editor for LaTeX: math, headings, references, tables and figures render in place while you edit the .tex source.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "hugosantanna",
   "private": true,
   "license": "MIT",
