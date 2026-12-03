@@ -16,6 +16,7 @@ import { figureStats, invalidateAssets } from './figures.js';
 import { texComplete } from './complete.js';
 import { disableTikz, tikzError } from './tikz.js';
 import { lineNumbers } from './lines.js';
+import { changes, setDiffBase, diffField, changeList, changedLines, gotoChange } from './changes.js';
 
 const vscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
 const post = (m) => { if (vscode) vscode.postMessage(m); };
@@ -237,7 +238,7 @@ function create(msg) {
         baseUri: msg.baseUri || '', externalPending: !!msg.externalPending, gen: 0, assetGen: 0,
       })),
       modeField.init(() => ({ source: !!saved.source, preambleOpen: false, tikzPreview })),
-      parseField, decoField, mathTip,
+      parseField, decoField, mathTip, changes,
       EditorView.lineWrapping,
       EditorState.allowMultipleSelections.of(true),
       drawSelection(), dropCursor(), highlightSpecialChars(),
@@ -308,6 +309,15 @@ function debugState() {
     lineNumbers: [...root.querySelectorAll('.tv-lineno')].map((n) => Number(n.textContent)),
     tikzError,
     tikzPreview,
+    changes: {
+      base: !!view.state.field(diffField).base,
+      count: changeList(view.state).length,
+      lines: [...changedLines(view.state)].map(([n, kind]) => n + ':' + kind),
+      ins: [...root.querySelectorAll('ins.tv-ins')].map((n) => n.textContent),
+      del: [...root.querySelectorAll('del.tv-del')].map((n) => n.textContent),
+      mod: [...root.querySelectorAll('.tv-mod')].map((n) => n.getAttribute('title')),
+      bars: [...root.querySelectorAll('.tv-chgbar')].map((n) => n.className.replace(/.*tv-chgbar-/, '')),
+    },
     tikzPictures: Array.from(root.querySelectorAll('img.tv-tikz')).filter(img => img.complete && img.naturalWidth).length,
     figures: root.querySelectorAll('.tv-figure img').length,
     inputTables: root.querySelectorAll('.tv-tablewrap[data-input] .tv-table').length,
@@ -331,11 +341,15 @@ window.addEventListener('message', (e) => {
     case 'ack': onAck(msg); break;
     case 'reject': if (view) onReject(msg); break;
     case 'external': if (view) view.dispatch({ effects: setExternal.of(msg.data) }); break;
+    // the text of the commit to show changes against; null turns the view of changes off
+    case 'diffBase': if (view) view.dispatch({ effects: setDiffBase.of(typeof msg.text === 'string' ? msg.text : null) }); break;
     case 'assets': if (view && invalidateAssets(msg.paths || [])) view.dispatch({ effects: assetsChanged.of(null) }); break;
     case 'config': applyConfig(msg.data); if (view) view.requestMeasure(); break;
     case 'command':
       if (!view) break;
       if (msg.name === 'toggleSource') toggleSource();
+      else if (msg.name === 'nextChange') gotoChange(view, 1);
+      else if (msg.name === 'previousChange') gotoChange(view, -1);
       else if (msg.name === 'togglePreamble') view.dispatch({ effects: setMode.of({ preambleOpen: !view.state.field(modeField).preambleOpen }) });
       else if (msg.name === 'follow') {
         // The cursor moved in a text editor showing the same file: keep that spot in view.

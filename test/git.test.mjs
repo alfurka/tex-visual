@@ -1,0 +1,65 @@
+// The committed text the view of changes compares with (lib/git.js), against real repositories.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import git from '../lib/git.js';
+
+const sh = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, stdio: 'pipe' }).toString();
+function repo(files) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tv-git-')));
+  sh(dir, 'init', '-q', '-b', 'main');
+  for (const rel in files) { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), files[rel]); }
+  sh(dir, 'add', '-A'); sh(dir, 'commit', '-q', '-m', 'first');
+  return dir;
+}
+
+test('the text of the last commit, whatever the file holds now', async () => {
+  const dir = repo({ 'paper.tex': 'The intervention significantly improves outcomes.\n' });
+  fs.writeFileSync(path.join(dir, 'paper.tex'), 'The intervention is positively associated with outcomes.\n');
+  assert.deepEqual(await git.baseText(path.join(dir, 'paper.tex')), { text: 'The intervention significantly improves outcomes.\n' });
+});
+
+test('a file in a folder of the repository, with a space in its name; line ends as \\n', async () => {
+  const dir = repo({ 'sections/my intro.tex': 'one\r\ntwo\r\n' });
+  assert.deepEqual(await git.baseText(path.join(dir, 'sections', 'my intro.tex')), { text: 'one\ntwo\n' });
+});
+
+test('an earlier commit, a branch, and a name that is neither', async () => {
+  const dir = repo({ 'a.tex': 'first\n' });
+  fs.writeFileSync(path.join(dir, 'a.tex'), 'second\n');
+  sh(dir, 'commit', '-q', '-am', 'second');
+  assert.equal((await git.baseText(path.join(dir, 'a.tex'), 'HEAD')).text, 'second\n');
+  assert.equal((await git.baseText(path.join(dir, 'a.tex'), 'HEAD~1')).text, 'first\n');
+  assert.equal((await git.baseText(path.join(dir, 'a.tex'), 'main')).text, 'second\n');
+  assert.deepEqual(await git.baseText(path.join(dir, 'a.tex'), 'no-such-branch'), { text: null, why: 'commit' });
+  assert.deepEqual(await git.baseText(path.join(dir, 'a.tex'), '--output=/tmp/x'), { text: null, why: 'ref' });
+  assert.deepEqual(await git.baseText(path.join(dir, 'a.tex'), 'HEAD:../other'), { text: null, why: 'ref' });
+});
+
+test('a new file, a folder that is no repository, and no git at all', async () => {
+  const dir = repo({ 'a.tex': 'a\n' });
+  fs.writeFileSync(path.join(dir, 'new.tex'), 'not committed\n');
+  assert.deepEqual(await git.baseText(path.join(dir, 'new.tex')), { text: null, why: 'file' });
+  const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'tv-nogit-'));
+  fs.writeFileSync(path.join(plain, 'a.tex'), 'a\n');
+  // a temporary folder can sit inside somebody's repository; only then is the answer another one
+  const why = (await git.baseText(path.join(plain, 'a.tex'))).why;
+  assert.ok(why === 'repo' || why === 'file', why);
+  assert.deepEqual(await git.baseText(path.join(dir, 'a.tex'), 'HEAD', path.join(plain, 'no-git-here')), { text: null, why: 'git' });
+});
+
+test('a repository with no commit yet', async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tv-git-')));
+  sh(dir, 'init', '-q');
+  fs.writeFileSync(path.join(dir, 'a.tex'), 'a\n');
+  assert.deepEqual(await git.baseText(path.join(dir, 'a.tex')), { text: null, why: 'commit' });
+});
+
+test('the directory to watch for commits', async () => {
+  const dir = repo({ 'sub/a.tex': 'a\n' });
+  assert.equal(await git.gitDir(path.join(dir, 'sub', 'a.tex')), path.join(dir, '.git'));
+  assert.ok(fs.existsSync(path.join(dir, '.git', 'logs', 'HEAD')), 'which holds the log that every commit adds to');
+});

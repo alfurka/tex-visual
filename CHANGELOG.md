@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.6.1
+
+- Changes since the last commit, on the page. For a paper kept in git, the new button in the
+  title bar (or **TeX Visual: Show Changes Since Last Commit**) marks what differs from the
+  committed version the way a word processor tracks changes: text you added is green, text you
+  removed is struck through in red where it stood, and a bar in the margin marks every line that
+  differs. The comparison follows what you type, saved or not, and starts over when you commit.
+  The file is never touched. ([#4](https://github.com/hugosantanna/tex-visual/issues/4))
+- Words are compared, not characters or lines. A paragraph wrapped or indented another way has
+  not changed; a paragraph split in two shows a ¶ where; a passage you rewrote reads as the old
+  one struck through and the new one after it, not as shreds of both. A number or a command
+  changes as a whole: `0.12` to `0.15`, `\textbf` to `\textit`.
+- Removed text is drawn as it read, with its math and citations. A formula or a citation with a
+  change inside it is tinted as a whole and says what it was when you point at it; with the
+  cursor in it, its source shows the change. Inside a table, a figure or a displayed equation,
+  the bar in the margin is what tells. The `</>` raw source shows the same marks.
+- `Alt+F5` and `Shift+Alt+F5` go to the next and the previous change.
+- `texVisual.changesBase` compares with something other than the last commit: `HEAD~3`, a branch
+  (`origin/main`: what a coauthor has not seen yet), a tag, a commit hash. Versions that are far
+  apart stay fast: sixty commits of a 170 KB paper are compared in a few hundredths of a second.
+- A table cell that holds a paragraph is edited in a field as wide as the cell, on as many rows as
+  its text takes. Before, the field was one line, and of a long cell it showed the last few words.
+  The arrow keys move through the text and leave the cell from its first or its last place, and
+  `Alt+Enter` is a line break in the source. A cell that holds a number keeps its small field,
+  with its content selected to type over.
+- Fixed: a cell whose source ran over several lines lost its line breaks when it was opened, and
+  the words on either side of each were written back joined (`occupations` and `and` as
+  `occupationsand`), even when nothing was typed. The source of a cell now keeps its lines.
+- Fixed: a rule written after the last row without `\\` (`…text\bottomrule`) was taken for text of
+  the last cell: it stood in the cell's field, and the table had no bottom rule.
+
 ## 0.5.0
 
 - TikZ pictures can be drawn in place. With `texVisual.tikzPreview` on, a `tikzpicture` is shown

@@ -260,7 +260,8 @@ export function commitCell(view, wrap, td, value, then) {
   if (!origin) return;
   const [from, to] = cellRange(td);
   const old = cellSource(view, origin, td);
-  value = value.replace(/\s*\n\s*/g, ' ').trim();
+  // a cell keeps the line breaks of its source; a blank line would end the paragraph, which a cell cannot hold
+  value = value.replace(/[ \t]*\n(?:[ \t]*\n)+/g, '\n').trim();
   if (value !== old) {
     // keep the source readable when text lands in a cell that was empty
     const text = origin.kind === 'doc' ? view.state.doc.sliceString(origin.base + to, origin.base + to + 1) : origin.src.slice(to, to + 1);
@@ -288,7 +289,10 @@ function addRowBelow(view, wrap, td) {
   });
 }
 
-/** Open the editor on one cell: its LaTeX source in a text field. */
+/**
+ * Open the editor on one cell: its LaTeX source in a text field, all of it in view. A number gets a field its
+ * own size; a cell that holds a paragraph gets one as wide as the cell was, on as many rows as the text takes.
+ */
 export function editCell(view, wrap, td) {
   if (td.classList.contains('tv-cell-editing')) return;
   const origin = tableOrigin(view, wrap);
@@ -298,14 +302,27 @@ export function editCell(view, wrap, td) {
   const r = td.parentElement.rowIndex, c = td.cellIndex;
   const source = cellSource(view, origin, td);
   const shown = td.innerHTML;
-  const inp = document.createElement('input');
+  // never thinner than the cell it stands in, never wider than the page, unless the cell already is
+  const cellWidth = td.getBoundingClientRect().width;
+  const room = Math.max(cellWidth, Math.min(wrap.clientWidth - 8, window.innerWidth * 0.6)) - 6;      // less the cell's own padding
+  const inp = document.createElement('textarea');
   inp.className = 'tv-cell-input';
   inp.spellcheck = false;
+  inp.rows = 1;
   inp.value = source;
-  const fit = () => { inp.size = Math.max(4, inp.value.length + 1); };
-  fit();
+  inp.style.minWidth = Math.max(0, Math.min(cellWidth - 6, room)) + 'px';
+  inp.style.maxWidth = room + 'px';
+  const fit = () => {
+    const longest = inp.value.split('\n').reduce((m, l) => Math.max(m, l.length), 0);
+    inp.style.width = `calc(${Math.max(4, longest + 1)}ch + 0.8em + 2px)`;      // the text, the padding, the border
+    inp.style.height = 'auto';
+    inp.style.height = (inp.scrollHeight + 2) + 'px';
+  };
+  // on one row of the field: the keys that go up and down have nowhere to go in it, so they change cells
+  const oneRow = () => !inp.value.includes('\n') && inp.scrollHeight < 2.4 * parseFloat(getComputedStyle(inp).lineHeight || '0');
   td.classList.add('tv-cell-editing');
   td.replaceChildren(inp);
+  fit();
   let done = false;
   const close = (commit, then) => {
     if (done) return;
@@ -333,15 +350,27 @@ export function editCell(view, wrap, td) {
       close(true);
       const now = findTableWrap(view, origin) || wrap;
       addRowBelow(view, now, cellAt(now, ti, r, c) || td);
+    } else if (e.key === 'Enter' && e.altKey) {                // a line break in the source of the cell
+      e.preventDefault();
+      inp.setRangeText('\n', inp.selectionStart, inp.selectionEnd, 'end');
+      fit();
     } else if (e.key === 'Enter') leave(true, step(e.shiftKey ? -1 : 1, 0));
     else if (e.key === 'Tab') leave(true, step(0, e.shiftKey ? -1 : 1));
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { const t = step(e.key === 'ArrowDown' ? 1 : -1, 0); if (t) leave(true, t); }
-    else if (e.key === 'Escape') leave(false, null);
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      // in a text of several rows the keys move through it first, and leave the cell from its first or last place
+      const down = e.key === 'ArrowDown';
+      if (oneRow() || (down ? inp.selectionEnd === inp.value.length : inp.selectionStart === 0)) {
+        const t = step(down ? 1 : -1, 0);
+        if (t) leave(true, t);
+      }
+    } else if (e.key === 'Escape') leave(false, null);
     e.stopPropagation();
   });
   inp.addEventListener('blur', () => close(true));
   inp.focus();
-  inp.select();
+  // a number is typed over; a paragraph is added to, or clicked into
+  if (oneRow()) inp.select();
+  else inp.setSelectionRange(inp.value.length, inp.value.length);
 }
 
 /** A rendered table whose cells can be edited where they are. */

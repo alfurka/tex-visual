@@ -322,6 +322,7 @@ function parseColSpec(spec) {
 }
 
 const RULE_RE = /^\\(toprule|midrule|bottomrule|hline|cmidrule|cline|addlinespace|specialrule|noalign|morecmidrules|endhead|endfirsthead|endfoot|endlastfoot)\b\s*(\([^)]*\))?\s*(\[[^\]]*\])?\s*(\{[^{}]*\})?/;
+const RULE_END_RE = /\\(toprule|midrule|bottomrule|hline)\b\s*(?:\[[^\]]*\])?\s*$/;
 const SKIP_RE = /^(?:\s+|%[^\n]*(?:\n|$))+/;      // whitespace and comments between rules
 const isSpace = (c) => c === ' ' || c === '\n' || c === '\t' || c === '\r';
 
@@ -417,6 +418,15 @@ export function tabularModel(src) {
       at = q + mm[0].length;
     }
     r.cells[0].from = at;
+    // A rule after the last cell of a row that does not end in \\ (the last row, written "…text\bottomrule") is that
+    // row's bottom edge. Left in the cell, it is drawn nowhere and stands in the text of the cell when it is edited.
+    let under = null;
+    for (const last = r.cells[r.cells.length - 1]; ;) {
+      const mm = RULE_END_RE.exec(src.slice(last.from, last.to));
+      if (!mm || !src.slice(last.from, last.from + mm.index).trim()) break;      // a row of nothing but rules is read above
+      under = mm[1] === 'toprule' || mm[1] === 'bottomrule' || under === 'heavy' ? 'heavy' : 'light';
+      last.to = last.from + mm.index;
+    }
     const cells = [];
     let ci = 0, any = false;
     for (let idx = 0; idx < r.cells.length; idx++) {
@@ -445,6 +455,7 @@ export function tabularModel(src) {
     }
     if (!any && cells.length === 1) { if (rule) pending = rule; continue; }   // nothing but rules
     rows.push({ rule, end: r.end, cells });
+    if (under) pending = under;
   }
   return { cols, rows, bottom: pending };
 }

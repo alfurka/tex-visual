@@ -23,6 +23,9 @@ cat > "$W/ud/User/settings.json" <<'JSON'
 }
 JSON
 cp "$SRC/$NAME" "$W/work/"; [ -d "$SRC/figures" ] && cp -R "$SRC/figures" "$W/work/"
+# The work folder is a repository of its own with the file committed: the view of changes compares with that.
+GIT_ID=(-c user.name=Test -c user.email=test@example.com -c commit.gpgsign=false)
+git -C "$W/work" init -q && git -C "$W/work" add -A && git -C "$W/work" "${GIT_ID[@]}" commit -q -m base
 # When launched from a VS Code terminal, drop its environment so the test instance starts clean.
 for v in $(env | grep -oE '^(VSCODE|ELECTRON)_[A-Z_]+'); do unset "$v"; done
 export TV_E2E_FILE="$W/work/$NAME" TV_E2E_OUT="$W/result.json"

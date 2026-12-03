@@ -1,0 +1,110 @@
+// Changes since a commit: what the host sends as the committed text is compared with what is typed, and the
+// difference is marked on the page (src/webview/changes.js).
+export default async function ({ page, goto, assert, sleep, shot, state }) {
+  const base = await page.evaluate(() => window.__tv.view.state.doc.toString());
+  const send = (text) => page.evaluate((text) => window.postMessage({ type: 'diffBase', text }, '*'), text);
+  const change = (from, to) => page.evaluate((from, to) => {
+    const v = window.__tv.view, at = v.state.doc.toString().indexOf(from);
+    if (at < 0) throw Error('Missing source: ' + from);
+    v.dispatch({ changes: { from: at, to: at + from.length, insert: to } });
+  }, from, to);
+  const ch = async () => { await sleep(120); return (await state()).changes; };
+  const away = () => goto('The end.');
+  const command = (name) => page.evaluate((name) => window.postMessage({ type: 'command', name }, '*'), name);
+  const lineOf = (needle) => page.evaluate((needle) => { const v = window.__tv.view; return v.state.doc.lineAt(v.state.doc.toString().indexOf(needle)).number; }, needle);
+
+  await away();
+  let c = await ch();
+  assert(!c.base && c.count === 0 && !c.ins.length && !c.del.length && !c.bars.length, 'nothing is marked before a commit is given');
+  await send(base);
+  c = await ch();
+  assert(c.base && c.count === 0 && !c.bars.length, 'nor when the file is as it was committed');
+
+  // words replaced in a sentence
+  await change('significantly improves', 'is positively associated with');
+  c = await ch();
+  assert(c.del.join('|') === 'significantly improves' && c.ins.join('|') === 'is positively associated with',
+    'replaced words: the old ones struck through, the new ones marked: ' + JSON.stringify([c.del, c.ins]));
+  const l1 = await lineOf('The results suggest');
+  assert(c.lines.join() === l1 + ':mod' && c.bars.join() === 'mod', 'and a bar beside that line: ' + c.lines + ' ' + c.bars);
+  const order = await page.evaluate(() => { const d = document.querySelector('del.tv-del'), i = document.querySelector('ins.tv-ins'); return !!(d.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING) && d.closest('.cm-line') === i.closest('.cm-line'); });
+  assert(order, 'the struck words stand before the new ones, in the same paragraph');
+  await shot('changes-words');
+
+  // typing goes on being compared
+  await change('labour market outcomes', 'labour market outcomes for women');
+  c = await ch();
+  assert(c.ins.includes(' for women') || c.ins.includes('for women'), 'what is typed next is marked as it is typed: ' + JSON.stringify(c.ins));
+  await change(' for women', '');
+  c = await ch();
+  assert(c.count === 1, 'and unmarked when it is taken back');
+
+  // a sentence removed, a sentence added
+  await change(' A sentence that will go.', '');
+  await change('A sentence to keep.', 'A sentence to keep. And a new one.');
+  c = await ch();
+  assert(c.del.some((d) => d.includes('A sentence that will go')), 'a removed sentence stays readable, struck through: ' + JSON.stringify(c.del));
+  assert(c.ins.some((i) => i.includes('And a new one')), 'an added sentence is marked, in whole words: ' + JSON.stringify(c.ins));
+
+  // the same paragraph wrapped another way is not a change
+  const before = c.count;
+  await change('A last sentence\nthat is wrapped over\nthree lines of the source.', 'A last sentence that is\nwrapped over three lines\nof the source.');
+  c = await ch();
+  assert(c.count === before, 'a paragraph wrapped another way is the same paragraph: ' + c.count + ' changes, ' + before + ' before');
+  await change('wrapped over three lines\nof the source.', 'wrapped over three lines\n\nof the source.');
+  c = await ch();
+  assert(c.count === before + 1 && c.ins.includes('¶'), 'a paragraph split in two shows where: ' + JSON.stringify(c.ins));
+  await change('wrapped over three lines\n\nof the source.', 'wrapped over three lines\nof the source.');
+
+  // inside a formula: the formula is marked as a whole while it is drawn, its source shows the change
+  await change('$\\beta = 0.5$', '$\\beta = 0.7$');
+  await away();
+  c = await ch();
+  assert(c.mod.length === 1 && /was: .*5/.test(c.mod[0]) && /7/.test(c.mod[0]), 'a change inside a drawn formula marks the formula, and says what it was: ' + JSON.stringify(c.mod));
+  assert(await page.evaluate(() => !!document.querySelector('.tv-mod .katex')), 'the mark is around the formula itself');
+  await goto('\\beta = 0.7', 3);
+  c = await ch();
+  assert(c.mod.length === 0 && c.ins.includes('0.7') && c.del.includes('0.5'), 'with the cursor in it, its source shows what changed, the number as a whole: ' + JSON.stringify([c.ins, c.del]));
+  await away();
+
+  // inside a table and a display: the bar in the margin is what tells
+  await change('Treated & 0.12', 'Treated & 0.15');
+  await change('\\varepsilon_{it}.', '\\varepsilon_{it} + \\gamma_t.');
+  c = await ch();
+  const lt = await lineOf('Treated & 0.15'), le = await lineOf('\\varepsilon_{it} + \\gamma_t');
+  assert(c.lines.includes(lt + ':mod') && c.lines.includes(le + ':mod'), 'a table cell and a display equation that changed are counted: ' + c.lines);
+  const blocks = await page.evaluate(() => {
+    const v = window.__tv.view, bars = [...v.dom.querySelectorAll('.tv-chgbar')].map((b) => b.getBoundingClientRect());
+    const beside = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return bars.some((b) => b.top >= r.top - 2 && b.bottom <= r.bottom + 2 && b.height > r.height / 2 && b.right <= r.left + 60); };
+    return [beside(v.dom.querySelector('.tv-tablewrap')), beside(v.dom.querySelector('.tv-display'))];
+  });
+  assert(blocks[0] && blocks[1], 'each has a bar beside it, as tall as it is: ' + blocks);
+  await shot('changes-all');
+
+  // from one change to the next, and back
+  await goto('\\section{Results}', 0);
+  const stops = [];
+  for (let k = 0; k < 3; k++) { await command('nextChange'); await sleep(60); stops.push(await page.evaluate(() => window.__tv.view.state.selection.main.head)); }
+  assert(stops[0] < stops[1] && stops[1] < stops[2], 'the next change, and the next: ' + stops);
+  await command('previousChange'); await sleep(60);
+  assert(await page.evaluate(() => window.__tv.view.state.selection.main.head) === stops[1], 'and back to the one before');
+  await away();
+
+  // the raw source shows the same changes
+  await page.evaluate(() => window.__tv.toggleSource());
+  c = await ch();
+  assert(c.ins.includes('is positively associated with') && c.del.includes('significantly improves') && c.mod.length === 0, 'in the raw source every change shows as text: ' + JSON.stringify(c.ins));
+  await page.evaluate(() => window.__tv.toggleSource());
+
+  // a commit: what is on the page is now what was committed
+  await send(await page.evaluate(() => window.__tv.view.state.doc.toString()));
+  c = await ch();
+  assert(c.base && c.count === 0 && !c.ins.length && !c.del.length && !c.bars.length && !c.mod.length, 'after a commit nothing is marked');
+  await change('The end.', 'The very end.');
+  c = await ch();
+  assert(c.count === 1 && c.ins.join('').trim() === 'very', 'and the next edit is the first change again: ' + JSON.stringify(c.ins));
+  await send(null);
+  c = await ch();
+  assert(!c.base && !c.ins.length && !c.bars.length, 'turned off, the page is as it was');
+  assert((await state()).errors.length === 0, 'no script errors');
+}

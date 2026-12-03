@@ -51,3 +51,18 @@ test('html carries the ranges, shifted by where the table starts in its file', (
   assert.match(tabularHtml(src, {}, 500), new RegExp(`data-c="${at + 500}:${at + 501}"`));
   assert.match(tabularHtml(src, {}, 500), /data-end="5\d\d"/);
 });
+
+test('a rule after the last row, written without \\\\, is the bottom edge and not text of the last cell', () => {
+  const src = '\\begin{tabular}{p{9cm}}\n\\toprule\n\\textbf{Head} \\\\\n\\midrule\nA long cell on\ntwo lines of source.\\bottomrule\n\\end{tabular}';
+  const m = tabularModel(src);
+  assert.deepEqual(cellsOf(src), [['\\textbf{Head}'], ['A long cell on\ntwo lines of source.']]);
+  assert.equal(m.bottom, 'heavy');
+  assert.ok(!tabularHtml(src).includes('bottomrule') && tabularHtml(src).includes('tv-rule-bottom-heavy'));
+  // \hline the same; and a last row that does end in \\ is read as before
+  const plain = '\\begin{tabular}{l}\na \\\\\nb\\hline\n\\end{tabular}';
+  assert.deepEqual(cellsOf(plain), [['a'], ['b']]);
+  assert.equal(tabularModel(plain).bottom, 'light');
+  const usual = '\\begin{tabular}{l}\n\\hline\na \\\\\nb \\\\\n\\hline\n\\end{tabular}';
+  assert.deepEqual(cellsOf(usual), [['a'], ['b']]);
+  assert.equal(tabularModel(usual).bottom, 'light');
+});

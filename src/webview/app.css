@@ -187,7 +187,9 @@ body { margin: 0; padding: 0 !important; background: var(--tv-bg); color: var(--
 .tv-cell-input {
   font-family: var(--tv-mono); font-size: 0.86em; line-height: 1.5; color: var(--tv-fg); background: var(--tv-bg);
   border: 1px solid var(--tv-accent); border-radius: 3px; outline: none; margin: 0; padding: 0.12em 0.4em;
-  box-sizing: content-box; text-align: inherit; max-width: 60vw;
+  box-sizing: border-box; text-align: inherit; max-width: 60vw;
+  /* a text field of as many rows as its text takes (decorate.js sets its width and height) */
+  display: inline-block; vertical-align: top; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .tv-table-tools { position: absolute; top: 2px; right: 2px; opacity: 0; transition: opacity 0.12s; }
 .tv-tablewrap.tv-editable:hover .tv-table-tools { opacity: 1; }
@@ -238,3 +240,22 @@ span.tv-figure { display: inline-block; padding: 0; }
 .tv-tikz-marker { display: inline-block; width: 0; height: 1em; }
 .tv-tikz { max-width: 100%; height: auto; background: white; cursor: text; vertical-align: middle; }
 .tv-tikz-block { text-align: center; padding: 0.4em 0; }
+
+/* ---------- changes since a commit (changes.js): added text colored, removed text struck through where it stood */
+:root {
+  --tv-added: var(--vscode-gitDecoration-addedResourceForeground, #1a7f37);
+  --tv-removed: var(--vscode-gitDecoration-deletedResourceForeground, #cf222e);
+  --tv-changed: var(--vscode-gitDecoration-modifiedResourceForeground, #9a6700);
+}
+ins.tv-ins { text-decoration: none; color: var(--tv-added); background: color-mix(in srgb, var(--tv-added) 11%, transparent); border-radius: 2px; }
+ins.tv-ins-break { padding: 0 2px; font-family: system-ui, sans-serif; font-size: 0.8em; user-select: none; }
+del.tv-del { color: var(--tv-removed); text-decoration: line-through; background: color-mix(in srgb, var(--tv-removed) 9%, transparent); border-radius: 2px; user-select: none; }
+del.tv-del * { color: inherit !important; }
+del.tv-del + ins.tv-ins { margin-left: 0.28em; }      /* words replaced: the space that follows them stands after the new ones */
+/* something drawn (a formula, a citation) with a change inside it */
+.tv-mod { background: color-mix(in srgb, var(--tv-changed) 15%, transparent); box-shadow: 0 2px 0 var(--tv-changed); border-radius: 2px; }
+.tv-chgbars { pointer-events: none; }
+.tv-chgbar { width: 3px; border-radius: 1.5px; }
+.tv-chgbar-add { background: var(--tv-added); }
+.tv-chgbar-del { background: var(--tv-removed); }
+.tv-chgbar-mod { background: var(--tv-changed); }

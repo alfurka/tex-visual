@@ -106,6 +106,33 @@ async function run() {
     check('webview follows revert', st && st.text === original);
     check('file on disk unchanged', fs.readFileSync(file, 'utf8') === original);
 
+    // changes since the last commit, against a real repository (run.sh commits the file): the committed text is
+    // read with git, typing is marked against it, and a commit made outside VS Code moves the comparison along
+    const commit = (msg) => require('child_process').execFileSync('git',
+      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '-a', '-m', msg], { cwd: path.dirname(file) });
+    check('changes: off until asked for', st && st.changes && !st.changes.base, st && st.changes);
+    await vscode.commands.executeCommand('texVisual.toggleChanges');
+    for (let i = 0; i < 30; i++) { await sleep(300); st = await dbg({ op: 'state' }); if (st && st.changes.base) break; }
+    check('changes: the command turns the setting on', vscode.workspace.getConfiguration('texVisual').get('showChanges') === true);
+    check('changes: the committed text is read, and the file does not differ from it', st && st.changes.base && st.changes.count === 0, st && st.changes);
+    st = await dbg({ op: 'type', at, text: 'NEWWORD ', flush: true, wait: 500 });
+    check('changes: what is typed is marked as added', st && st.changes.count === 1 && st.changes.ins.join('').includes('NEWWORD') && st.changes.bars.length === 1, st && st.changes);
+    await doc.save();
+    commit('second');
+    for (let i = 0; i < 40; i++) { await sleep(300); st = await dbg({ op: 'state' }); if (st && st.changes.count === 0) break; }
+    check('changes: after a commit made outside, nothing is marked', st && st.changes.base && st.changes.count === 0 && st.changes.ins.length === 0, st && st.changes);
+    st = await dbg({ op: 'type', at, to: at + 8, text: '', flush: true, wait: 500 });
+    check('changes: what is taken out is struck through where it stood', st && st.changes.count === 1 && st.changes.del.join('').includes('NEWWORD'), st && st.changes);
+    await vscode.workspace.getConfiguration('texVisual').update('changesBase', 'HEAD~1', vscode.ConfigurationTarget.Global);
+    for (let i = 0; i < 30; i++) { await sleep(300); st = await dbg({ op: 'state' }); if (st && st.changes.count === 0) break; }
+    check('changes: compared with the commit before instead, the file is as it was', st && st.changes.base && st.changes.count === 0, st && st.changes);
+    await vscode.workspace.getConfiguration('texVisual').update('changesBase', undefined, vscode.ConfigurationTarget.Global);
+    await vscode.commands.executeCommand('texVisual.toggleChanges');
+    for (let i = 0; i < 20; i++) { await sleep(300); st = await dbg({ op: 'state' }); if (st && !st.changes.base) break; }
+    check('changes: the command turns it off again', st && !st.changes.base && st.changes.del.length === 0 && vscode.workspace.getConfiguration('texVisual').get('showChanges') === false, st && st.changes);
+    await doc.save();          // the file is as it started; the later checks build on that
+    check('changes: the file itself was never touched by the view', fs.readFileSync(file, 'utf8') === original);
+
     // a sub-file gets macros from its root's preamble, labels from the .aux, citations from the .bib
     const dir = path.dirname(file);
     fs.writeFileSync(path.join(dir, 'root.tex'), '\\documentclass{article}\n\\newcommand{\\foo}{\\alpha^{2}}\n\\begin{document}\n\\input{sub}\n\\bibliography{refs}\n\\end{document}\n');

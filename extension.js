@@ -6,6 +6,7 @@ const path = require('path');
 const fs = require('fs');
 const project = require('./lib/project');
 const build = require('./lib/build');
+const git = require('./lib/git');
 
 const VIEW_TYPE = 'texVisual.editor';
 
@@ -30,15 +31,31 @@ function activate(context) {
     vscode.commands.registerCommand('texVisual.showSource', () => provider.showSource()),
     vscode.commands.registerCommand('texVisual.editAsText', () => vscode.commands.executeCommand('workbench.action.reopenTextEditor')),
     vscode.commands.registerCommand('texVisual.build', () => provider.buildCommand()),
+    vscode.commands.registerCommand('texVisual.toggleChanges', () => provider.toggleChanges()),
+    vscode.commands.registerCommand('texVisual.nextChange', () => provider.command('nextChange')),
+    vscode.commands.registerCommand('texVisual.previousChange', () => provider.command('previousChange')),
     vscode.commands.registerCommand('texVisual._debug', (payload) => provider.debug(payload)),
     vscode.workspace.onDidChangeTextDocument((e) => provider.onDocChange(e)),
     vscode.workspace.onDidSaveTextDocument((d) => provider.onDocSaved(d)),
     vscode.window.onDidChangeTextEditorSelection((e) => provider.onTextSelection(e)),
-    vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('texVisual')) provider.pushConfig(); }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (!e.affectsConfiguration('texVisual')) return;
+      provider.pushConfig();
+      if (e.affectsConfiguration('texVisual.showChanges') || e.affectsConfiguration('texVisual.changesBase')) provider.refreshBases();
+    }),
+    // a commit made in a terminal while the window was away: the watcher on the repository usually tells, this always does
+    vscode.window.onDidChangeWindowState((w) => { if (w.focused) provider.refreshBases(); }),
   );
 }
 
 function deactivate() {}
+
+/** The git the user has pointed VS Code at (git.path), or the one on the PATH. */
+function gitBin() {
+  const p = vscode.workspace.getConfiguration('git').get('path');
+  const first = Array.isArray(p) ? p[0] : p;
+  return typeof first === 'string' && first ? first : undefined;
+}
 
 function activeTabUri() {
   const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
@@ -131,6 +148,7 @@ class TexVisualProvider {
     const st = {
       document, panel, applying: 0, queue: Promise.resolve(), cursor: null, ready: false,
       disposables: [], refreshTimer: null, assetTimer: null, changedAssets: new Set(), followTimer: null,
+      base: undefined, baseWhy: null, baseSeq: 0, baseTimer: null, gitWatch: null,
     };
     this.panels.add(st);
     if (panel.active) this.lastActive = st;
@@ -165,8 +183,9 @@ class TexVisualProvider {
     panel.onDidDispose(() => {
       this.panels.delete(st);
       if (this.lastActive === st) this.lastActive = null;
-      for (const t of [st.refreshTimer, st.assetTimer, st.followTimer]) if (t) clearTimeout(t);
+      for (const t of [st.refreshTimer, st.assetTimer, st.followTimer, st.baseTimer]) if (t) clearTimeout(t);
       for (const d of st.disposables) d.dispose();
+      if (st.gitWatch) st.gitWatch.dispose();
     });
 
     panel.webview.html = this.html(panel.webview);
@@ -208,6 +227,8 @@ class TexVisualProvider {
           aux: {}, bib: {}, rootPreamble: '', inputs: {},
         });
         this.scheduleRefresh(st, 0);
+        st.base = undefined;                 // a reloaded page starts without it
+        this.refreshBase(st);
         break;
       }
       case 'edit':
@@ -400,6 +421,73 @@ class TexVisualProvider {
         if (this.panels.has(st)) st.panel.webview.postMessage({ type: 'external', data });
       } catch (e) { this.log.appendLine('refresh failed: ' + (e && e.stack || e)); }
     }, delay);
+  }
+
+  // ---- changes since a commit
+  //
+  // The page compares what is typed with the text the file had at a commit (texVisual.changesBase, HEAD unless
+  // set) and marks the difference. Here that text is read with git and sent, again whenever the commit it names
+  // may have moved: something in the repository's own directory changed, or the window came back.
+
+  /** Send a panel the committed text of its file, or null when the view of changes is off or there is none. */
+  async refreshBase(st) {
+    if (!st.ready || !this.panels.has(st)) return;
+    const c = vscode.workspace.getConfiguration('texVisual', st.document.uri);
+    const seq = ++st.baseSeq;
+    let text = null, why = 'off';
+    if (c.get('showChanges', false)) {
+      if (st.document.uri.scheme !== 'file') why = 'repo';
+      else {
+        ({ text, why } = await git.baseText(st.document.uri.fsPath, c.get('changesBase', 'HEAD') || 'HEAD', gitBin()));
+        this.watchRepository(st);
+      }
+    } else if (st.gitWatch) { st.gitWatch.dispose(); st.gitWatch = null; }
+    if (seq !== st.baseSeq || !this.panels.has(st)) return;        // asked again meanwhile: that answer is the one
+    st.baseWhy = text == null ? why : null;
+    if (text === st.base) return;
+    st.base = text;
+    st.panel.webview.postMessage({ type: 'diffBase', text });
+  }
+
+  refreshBases() { for (const st of this.panels) this.refreshBase(st); }
+
+  /** Commits, checkouts, pulls and resets all write in the repository's directory: look again when it changes. */
+  async watchRepository(st) {
+    if (st.gitWatch) return;
+    const taken = st.gitWatch = { dispose() {} };          // held, while git is asked where the repository is
+    const dir = await git.gitDir(st.document.uri.fsPath, gitBin());
+    if (!this.panels.has(st) || st.gitWatch !== taken) return;      // closed, or the view turned off, meanwhile
+    if (!dir) { st.gitWatch = null; return; }
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(dir), '{HEAD,packed-refs,logs/HEAD,refs/**}'));
+    const again = () => {
+      if (st.baseTimer) clearTimeout(st.baseTimer);
+      st.baseTimer = setTimeout(() => { st.baseTimer = null; this.refreshBase(st); }, 300);
+    };
+    watcher.onDidChange(again); watcher.onDidCreate(again); watcher.onDidDelete(again);
+    st.gitWatch = watcher;
+  }
+
+  async toggleChanges() {
+    const st = this.activePanel();
+    const c = vscode.workspace.getConfiguration('texVisual', st ? st.document.uri : undefined);
+    const on = !c.get('showChanges', false);
+    const at = c.inspect('showChanges');
+    const target = at && at.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder
+      : at && at.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+    await c.update('showChanges', on, target);
+    if (!on || !st) return;
+    await this.refreshBase(st);
+    // nothing on the page to say why nothing is marked: say it here
+    const name = path.basename(st.document.uri.fsPath), ref = c.get('changesBase', 'HEAD') || 'HEAD';
+    const commit = ref === 'HEAD' ? 'the last commit' : ref;
+    const why = {
+      repo: `${name} is not in a git repository, so there is no commit to compare it with.`,
+      git: 'git was not found, so there is no commit to compare with.',
+      ref: `"${ref}" (texVisual.changesBase) is not a revision git can read.`,
+      commit: ref === 'HEAD' ? 'This repository has no commit yet.' : `This repository has no commit named ${ref}.`,
+      file: `${name} is not in ${commit}: all of it is new.`,
+    }[st.baseWhy] || (st.base === normText(st.document) ? `${name} is as it was at ${commit}.` : null);
+    if (why) vscode.window.setStatusBarMessage('TeX Visual: ' + why, 8000);
   }
 
   // ---- keeping the visual pane and a text editor on the same document aligned

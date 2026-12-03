@@ -2,7 +2,7 @@
   "name": "tex-visual",
   "displayName": "TeX Visual",
   "description": "Overleaf-style visual editor for LaTeX: math, headings, references, tables and figures render in place while you edit the .tex source.",
-  "version": "0.5.0",
+  "version": "0.6.1",
   "publisher": "hugosantanna",
   "private": true,
   "license": "MIT",
@@ -38,7 +38,7 @@
     "package": "node build.mjs && vsce package --no-dependencies -o tex-visual.vsix",
     "install-local": "npm run package && code --install-extension tex-visual.vsix --force",
     "pretest": "node build.mjs",
-    "test": "node --test test/scan.test.mjs test/flow.test.mjs test/color.test.mjs test/table.test.mjs test/build.test.mjs test/project.test.mjs test/tikz.test.mjs && node test/shot.mjs examples/demo.tex .shots test/demo.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/paper.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/lines.scenario.mjs && node test/shot.mjs examples/demo.tex .shots test/fuzz.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/fuzz.scenario.mjs && node test/shot.mjs test/tikz.tex .shots test/tikz.scenario.mjs && node test/shot.mjs test/tikz-engine.tex .shots test/tikz-engine.scenario.mjs",
+    "test": "node --test test/scan.test.mjs test/flow.test.mjs test/color.test.mjs test/table.test.mjs test/build.test.mjs test/project.test.mjs test/tikz.test.mjs test/git.test.mjs test/changes.test.mjs && node test/shot.mjs examples/demo.tex .shots test/demo.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/paper.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/lines.scenario.mjs && node test/shot.mjs examples/demo.tex .shots test/fuzz.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/fuzz.scenario.mjs && node test/shot.mjs test/changes.tex .shots test/changes.scenario.mjs && node test/shot.mjs test/cells.tex .shots test/cells.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/fuzz-changes.scenario.mjs && node test/shot.mjs test/tikz.tex .shots test/tikz.scenario.mjs && node test/shot.mjs test/tikz-engine.tex .shots test/tikz-engine.scenario.mjs",
     "test:e2e": "bash test/e2e/run.sh"
   },
   "contributes": {
@@ -95,6 +95,23 @@
         "title": "Build LaTeX Project",
         "category": "TeX Visual",
         "icon": "$(play)"
+      },
+      {
+        "command": "texVisual.toggleChanges",
+        "title": "Show Changes Since Last Commit",
+        "category": "TeX Visual",
+        "icon": "$(diff)",
+        "toggled": "config.texVisual.showChanges"
+      },
+      {
+        "command": "texVisual.nextChange",
+        "title": "Go to Next Change",
+        "category": "TeX Visual"
+      },
+      {
+        "command": "texVisual.previousChange",
+        "title": "Go to Previous Change",
+        "category": "TeX Visual"
       }
     ],
     "menus": {
@@ -103,6 +120,11 @@
           "command": "texVisual.openToSide",
           "when": "resourceExtname == .tex && !activeCustomEditorId && !isInDiffEditor",
           "group": "navigation@-10"
+        },
+        {
+          "command": "texVisual.toggleChanges",
+          "when": "activeCustomEditorId == 'texVisual.editor'",
+          "group": "navigation@-13"
         },
         {
           "command": "texVisual.toggleSource",
@@ -148,6 +170,18 @@
         {
           "command": "texVisual.build",
           "when": "activeCustomEditorId == 'texVisual.editor'"
+        },
+        {
+          "command": "texVisual.toggleChanges",
+          "when": "activeCustomEditorId == 'texVisual.editor'"
+        },
+        {
+          "command": "texVisual.nextChange",
+          "when": "activeCustomEditorId == 'texVisual.editor'"
+        },
+        {
+          "command": "texVisual.previousChange",
+          "when": "activeCustomEditorId == 'texVisual.editor'"
         }
       ]
     },
@@ -175,6 +209,16 @@
         "key": "ctrl+alt+b",
         "mac": "cmd+alt+b",
         "when": "activeCustomEditorId == 'texVisual.editor'"
+      },
+      {
+        "command": "texVisual.nextChange",
+        "key": "alt+f5",
+        "when": "activeCustomEditorId == 'texVisual.editor' && config.texVisual.showChanges"
+      },
+      {
+        "command": "texVisual.previousChange",
+        "key": "shift+alt+f5",
+        "when": "activeCustomEditorId == 'texVisual.editor' && config.texVisual.showChanges"
       }
     ],
     "configuration": {
@@ -218,6 +262,16 @@
           "type": "boolean",
           "default": false,
           "markdownDescription": "Draw `tikzpicture` environments in place (experimental). The picture is made by a TeX engine that ships with the extension: nothing leaves your machine and no TeX installation is used. It has TikZ and its libraries, `pgfplots`, `tikz-cd`, `amsmath` and `amssymb`; a picture that needs anything else, or that has an error, stays as source."
+        },
+        "texVisual.showChanges": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Show what changed since the last commit, in the visual editor: text you added is colored, text you removed is struck through where it stood, and a bar in the margin marks every line that differs. Needs the file to be in a git repository. The button in the editor's title bar and **TeX Visual: Show Changes Since Last Commit** turn this on and off."
+        },
+        "texVisual.changesBase": {
+          "type": "string",
+          "default": "HEAD",
+          "markdownDescription": "The commit that `#texVisual.showChanges#` compares the file with: `HEAD` (the last commit), or any other revision git knows, such as `HEAD~3`, a branch (`main`, `origin/main`), a tag or a commit hash."
         }
       }
     }
@@ -227,6 +281,7 @@
     "@codemirror/commands": "^6.8.0",
     "@codemirror/language": "^6.10.0",
     "@codemirror/legacy-modes": "^6.4.0",
+    "@codemirror/merge": "^6.13.0",
     "@codemirror/search": "^6.5.0",
     "@codemirror/state": "^6.5.0",
     "@codemirror/view": "^6.36.0",

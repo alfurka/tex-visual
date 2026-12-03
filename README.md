@@ -51,13 +51,15 @@ shortcut switches back to the plain text editor.
 | `</>` button in the title bar | show raw source inside the visual editor |
 | click on anything rendered | reveal its source and edit it |
 | click the title, the authors or the date | edit `\title{…}`, `\author{…}` or `\date{…}`, in the preamble or wherever it is written |
-| click a table cell | edit that cell; `Tab` / `Shift+Tab` next and previous cell, `Enter` / `↑` `↓` the row below or above, `Cmd+Enter` new row below, `Esc` cancel |
+| click a table cell | edit that cell, in a field as wide as the cell and as tall as its text; `Tab` / `Shift+Tab` next and previous cell, `Enter` / `↑` `↓` the row below or above (in a text of several rows the arrows move through it first), `Alt+Enter` a line break, `Cmd+Enter` new row below, `Esc` cancel |
 | `</>` on a table (shown on hover), or `Cmd+click` it | the table's LaTeX source |
 | `Cmd+click` a reference or citation | jump to its label or bibliography entry |
 | `Cmd+B`, `Cmd+I` | wrap the selection in `\textbf{}`, `\emph{}` |
 | `Enter` after `\begin{env}` | inserts the matching `\end{env}` |
 | `Cmd+S` | save, and compile with your LaTeX Workshop recipe |
 | `Cmd+Alt+B` | compile now |
+| the diff button in the title bar | show what changed since the last commit (see below) |
+| `Alt+F5`, `Shift+Alt+F5` | next and previous change, while changes are shown |
 | `Cmd+F` | search |
 
 There are two example papers: [`examples/demo.tex`](examples/demo.tex) (theory: theorems, aligned
@@ -70,6 +72,29 @@ To make the visual editor the default for `.tex` files, add this to your setting
 ```json
 "workbench.editorAssociations": { "*.tex": "texVisual.editor" }
 ```
+
+### Changes since the last commit
+
+For a paper kept in git, the diff button in the title bar (or **TeX Visual: Show Changes Since
+Last Commit**) marks what differs from the committed version, on the page, the way a word
+processor tracks changes:
+
+- text you added is green;
+- text you removed is struck through in red at the place it stood, drawn as it read (its math
+  and citations included);
+- a bar in the margin marks every line that differs, also where the change is inside a table, a
+  figure or a displayed equation and cannot be shown in it;
+- a formula or a citation with a change inside it is tinted as a whole, and says what it was
+  when you point at it. Put the cursor in it and its source shows the change itself.
+
+The comparison follows what you type, saved or not, and starts over when you commit. Words are
+compared, not characters or lines: a paragraph wrapped or indented another way has not changed,
+and a passage you rewrote reads as the old one struck through and the new one after it. The
+`</>` raw source shows the same marks.
+
+`texVisual.changesBase` names what to compare with instead of the last commit: `HEAD~3`, a
+branch such as `main` or `origin/main` (what a coauthor has not seen yet), a tag, a commit hash.
+The file itself is never touched; this is a view. It needs `git` on your machine.
 
 ## What gets rendered
 
@@ -159,6 +184,8 @@ tokenizes the file on each change (a couple of milliseconds for a typical paper)
 | `texVisual.lineNumbers` | `true` | line numbers of the source in the left margin |
 | `texVisual.followCursor` | `true` | keep the visual editor and a text editor on the same file scrolled together |
 | `texVisual.tikzPreview` | `false` | draw TikZ pictures in place, with the bundled engine (experimental) |
+| `texVisual.showChanges` | `false` | mark what changed since the last commit; the diff button in the title bar toggles it |
+| `texVisual.changesBase` | `HEAD` | the commit to compare with: `HEAD~3`, a branch, a tag, a hash |
 | `texVisual.buildOnSave` | `true` | compile with the LaTeX Workshop recipe when a file is saved from the visual editor |
 
 Colors follow your VS Code theme, light or dark.
@@ -211,7 +238,7 @@ npm run install-local      # build, package, and install into your VS Code
 | | |
 |---|---|
 | `npm run build` | bundle the webview into `media/` |
-| `npm test` | scanner unit tests (numbers checked against what `pdflatex` writes to the `.aux`), then headless-Chrome renders of both example papers and a 1,500-step random-edit fuzz test on each (needs Chrome, Chromium or Edge; set `CHROME_PATH` if needed) |
+| `npm test` | scanner unit tests (numbers checked against what `pdflatex` writes to the `.aux`), then headless-Chrome renders of both example papers and a 1,500-step random-edit fuzz test on each (needs Chrome, Chromium or Edge; set `CHROME_PATH` if needed, and `git` for the tests of the view of changes) |
 | `npm run test:e2e` | macOS: runs the sync tests inside a throwaway VS Code instance |
 | `node test/shot.mjs paper.tex out/` | screenshot any `.tex` file as the editor would render it |
 
