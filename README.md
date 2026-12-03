@@ -52,6 +52,7 @@ shortcut switches back to the plain text editor.
 | click on anything rendered | reveal its source and edit it |
 | click the title, the authors or the date | edit `\title{…}`, `\author{…}` or `\date{…}`, in the preamble or wherever it is written |
 | click a table cell | edit that cell, in a field as wide as the cell and as tall as its text; `Tab` / `Shift+Tab` next and previous cell, `Enter` / `↑` `↓` the row below or above (in a text of several rows the arrows move through it first), `Alt+Enter` a line break, `Cmd+Enter` new row below, `Esc` cancel |
+| a table whose rows a macro writes (`\newcommand{\trow}[3]{#1 & #2 & #3 \\}`) | drawn row by row; a cell is edited in the argument it comes from |
 | `</>` on a table (shown on hover), or `Cmd+click` it | the table's LaTeX source |
 | `Cmd+click` a reference or citation | jump to its label or bibliography entry |
 | `Cmd+B`, `Cmd+I` | wrap the selection in `\textbf{}`, `\emph{}` |

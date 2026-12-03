@@ -253,6 +253,20 @@ function composeAccent(base, mark) {
 // Packages a picture may need that the TikZ engine carries (media/tikz/tex_files). pgfplots is handled apart.
 const TIKZ_PACKAGES = new Set(['amsmath', 'amssymb', 'amsfonts', 'tikz-cd', 'tikz-3dplot', 'hf-tikz']);
 
+/** Whether a macro's body ends a cell or a row of a table: an & or a \\ of its own, outside groups and math. */
+function writesCells(body) {
+  let depth = 0;
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (c === '\\') { if (body[i + 1] === '\\' && depth === 0) return true; i++; }
+    else if (c === '{') depth++;
+    else if (c === '}') depth--;
+    else if (c === '$') { const e = body.indexOf('$', i + 1); if (e < 0) return false; i = e; }
+    else if (c === '&' && depth === 0) return true;
+  }
+  return false;
+}
+
 /** Read the preamble (and any root-file preamble) for macros, theorem names, title block. */
 export function parsePreamble(src) {
   const text = stripComments(src);
@@ -260,6 +274,7 @@ export function parsePreamble(src) {
     defs: [], theorems: {}, title: null, author: null, date: undefined,
     numberWithin: {}, graphicsPaths: [], bibFiles: [], crefNames: {}, the: {}, counters: {},
     textMacros: {}, wrapMacros: {}, colors: {}, svgnames: /\bsvgnames\b/.test(text), hlColor: null,
+    rowMacros: {},               // macros that write cells and rows of a table: name -> { n, body }
   };
   const tikzSetup = [], tikzPlots = [];      // what a TikZ picture needs of the preamble; pgfplots apart, it is slow to load
   const wraps = {};            // wrapping macros and their bodies
@@ -285,6 +300,8 @@ export function parsePreamble(src) {
         if (nargs === 0 && dflt === null) meta.textMacros[macro.slice(1)] = body;
         else if (nargs === 1 && dflt === null && body.includes('#1')) { meta.wrapMacros[macro.slice(1)] = {}; wraps[macro.slice(1)] = body; }
       }
+      // \newcommand{\trow}[3]{#1 & #2 & #3 \\}: in a table, a call of it is a row
+      if (/^\\[a-zA-Z@]+$/.test(macro) && dflt === null && writesCells(body)) meta.rowMacros[macro.slice(1)] = { n: nargs, body };
       if (dflt !== null) {
         // KaTeX has no optional arguments: bake the default in.
         body = body.replace(/#(\d)/g, (_, d) => (d === '1' ? dflt : '#' + (d - 1)));

@@ -66,3 +66,27 @@ test('a rule after the last row, written without \\\\, is the bottom edge and no
   assert.deepEqual(cellsOf(usual), [['a'], ['b']]);
   assert.equal(tabularModel(usual).bottom, 'light');
 });
+
+test('rows that a macro of the document writes: each call a row, each argument a cell', async () => {
+  const { scan } = await import('../src/webview/latex.js');
+  const meta = scan('\\newcommand{\\trow}[3]{\\taskbox{#1}\\label{guide:#1} & #2 & #3 \\\\}\n\\newcommand{\\note}[1]{\\emph{#1}}\n\\newcommand{\\gap}{ & & \\\\}\n\\begin{document}\n').meta;
+  assert.deepEqual(Object.keys(meta.rowMacros).sort(), ['gap', 'trow'], 'a macro that writes no & and no \\\\ is not one of them');
+  const src = '\\begin{tabular}{lll}\n\\toprule\nA & B & C \\\\\n\\midrule\n\\trow{H1}{where, \\note{x}}{ what to do }\n% \\trow{no}{no}{no}\n\\trow{H2}{}{two}\\gap\n\\bottomrule\n\\end{tabular}';
+  const m = tabularModel(src, meta.rowMacros);
+  const at = (c) => (c.from == null ? null : src.slice(c.from, c.to));
+  assert.deepEqual(m.rows.map((r) => r.cells.map(at)), [['A', 'B', 'C'], ['H1', 'where, \\note{x}', 'what to do'], ['H2', '', 'two'], [null, null, null]]);
+  assert.deepEqual(m.rows[1].cells.map((c) => c.tex), ['\\taskbox{H1}\\label{guide:H1}', 'where, \\note{x}', 'what to do']);
+  assert.equal(m.rows[0].cells[0].tex, undefined, 'a row written in the table is read as before');
+  assert.equal(m.bottom, 'heavy');
+  // a row is added after the call that wrote the one above, as another call; after a row of the table's own, as before
+  assert.equal(src.slice(0, m.rows[1].end).endsWith('{ what to do }'), true);
+  assert.equal(m.rows[1].add, '\\trow{}{}{}');
+  assert.equal(m.rows[0].add, undefined);
+  assert.equal(src.slice(0, m.rows[0].end).endsWith('A & B & C \\\\'), true);
+  const html = tabularHtml(src, { meta });
+  assert.equal((html.match(/<tr/g) || []).length, 4);
+  assert.equal((html.match(/data-c=/g) || []).length, 9, 'the cells of a macro without arguments have nothing to edit');
+  assert.ok(!html.replace(/<[^>]*>/g, '').includes('trow'), 'no call is left as text');
+  assert.ok(html.includes('data-add="\\trow{}{}{}"'));
+  assert.equal(tabularModel(src).rows.length, 2, 'without the macros the table is read as it was');
+});

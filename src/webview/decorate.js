@@ -282,7 +282,8 @@ function addRowBelow(view, wrap, td) {
   const at = Number(tr.dataset.end), n = Math.max(1, Number(tr.dataset.n) || tr.cells.length);
   const table = td.closest('table');
   const ti = [...wrap.querySelectorAll('table.tv-table')].indexOf(table), r = tr.rowIndex;
-  applyTableEdit(view, origin, at, at, '\n' + new Array(n).fill('').join(' & ') + ' \\\\');
+  // under a row that a macro of the document writes (\trow{…}{…}{…}), another call of it
+  applyTableEdit(view, origin, at, at, '\n' + (tr.dataset.add || new Array(n).fill('').join(' & ') + ' \\\\'));
   requestAnimationFrame(() => {
     const td2 = cellAt(findTableWrap(view, origin), ti, r + 1, 0);
     if (td2) editCell(view, td2.closest('.tv-tablewrap'), td2);
@@ -302,16 +303,17 @@ export function editCell(view, wrap, td) {
   const r = td.parentElement.rowIndex, c = td.cellIndex;
   const source = cellSource(view, origin, td);
   const shown = td.innerHTML;
-  // never thinner than the cell it stands in, never wider than the page, unless the cell already is
-  const cellWidth = td.getBoundingClientRect().width;
-  const room = Math.max(cellWidth, Math.min(wrap.clientWidth - 8, window.innerWidth * 0.6)) - 6;      // less the cell's own padding
+  // As wide as the cell it stands in, so that the table keeps its columns while one of them is edited. A narrow
+  // cell may widen for what is typed into it, up to a few words; beyond that the text takes another row.
+  const cellWidth = Math.max(0, td.getBoundingClientRect().width - 6);        // less the padding of a cell being edited
+  const room = Math.max(0, Math.min(wrap.clientWidth - 8, window.innerWidth * 0.6) - 6);
   const inp = document.createElement('textarea');
   inp.className = 'tv-cell-input';
   inp.spellcheck = false;
   inp.rows = 1;
   inp.value = source;
-  inp.style.minWidth = Math.max(0, Math.min(cellWidth - 6, room)) + 'px';
-  inp.style.maxWidth = room + 'px';
+  inp.style.minWidth = cellWidth + 'px';
+  inp.style.maxWidth = `max(${cellWidth}px, min(${room}px, 28ch))`;
   const fit = () => {
     const longest = inp.value.split('\n').reduce((m, l) => Math.max(m, l.length), 0);
     inp.style.width = `calc(${Math.max(4, longest + 1)}ch + 0.8em + 2px)`;      // the text, the padding, the border
@@ -319,7 +321,7 @@ export function editCell(view, wrap, td) {
     inp.style.height = (inp.scrollHeight + 2) + 'px';
   };
   // on one row of the field: the keys that go up and down have nowhere to go in it, so they change cells
-  const oneRow = () => !inp.value.includes('\n') && inp.scrollHeight < 2.4 * parseFloat(getComputedStyle(inp).lineHeight || '0');
+  const oneRow = () => !inp.value.includes('\n') && inp.scrollHeight < 1.7 * parseFloat(getComputedStyle(inp).lineHeight || '0');
   td.classList.add('tv-cell-editing');
   td.replaceChildren(inp);
   fit();

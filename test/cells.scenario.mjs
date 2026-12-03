@@ -88,5 +88,47 @@ export default async function ({ page, assert, sleep, shot, state }) {
   await sleep(200);
   assert((await doc()).includes('Control & 0.05 \\\\'), 'and what is typed replaces the number');
   await page.keyboard.press('Escape');
+
+  // rows that a macro of the document writes: \trow{H1}{where}{what} is a row of three cells
+  const tasks = () => page.evaluate(() => {
+    const t = [...document.querySelectorAll('table.tv-table')].find((x) => x.textContent.includes('Tasks'));
+    return t ? { rows: [...t.rows].map((r) => [...r.cells].map((c) => c.textContent.trim())), width: t.getBoundingClientRect().width, bold: !!t.rows[1].cells[0].querySelector('b, strong, .tv-b, [style*="bold"]') || getComputedStyle(t.rows[1].cells[0].firstElementChild || t.rows[1].cells[0]).fontWeight >= 600 } : null;
+  });
+  let tk = await tasks();
+  assert(tk && tk.rows.length === 4 && tk.rows[1].join('|') === 'H1|RAIS paragraph|Write two to four sentences: years, coverage, identifiers, coding, and the terms of access and storage.',
+    'each call of the macro is a row of the table, its arguments the cells: ' + JSON.stringify(tk && tk.rows[1]));
+  assert(tk.rows[2].join('|') === 'H2|Table 2|Fill three years.' && tk.rows[3].join('|') === 'H3||Check the census result.', 'two calls on one line are two rows; an empty argument is an empty cell');
+  assert(tk.bold, 'a cell shows what the macro makes of its argument (\\textbf{#1})');
+  const wide = tk.width;
+  await click('Write two to four sentences');
+  f = await field();
+  assert(f && f.value === 'Write two to four sentences: years, coverage, identifiers, coding, and the terms of access and storage.', 'a cell opens on its argument, and on nothing else of the row: ' + JSON.stringify(f && f.value.slice(0, 40)));
+  assert(f.h >= 1.8 * f.rowH && !f.cut && Math.abs((await tasks()).width - wide) < 3, 'in a field as wide as its column: the table keeps its width (' + Math.round((await tasks()).width) + ' of ' + Math.round(wide) + 'px)');
+  await page.keyboard.type(' Done.');
+  await page.keyboard.press('Tab');
+  await sleep(200);
+  now = await doc();
+  assert(now.includes('\\trow{H1}{RAIS paragraph}{Write two to four sentences: years, coverage, identifiers, coding, and the terms of access and storage. Done.}\n\\trow{H2}'), 'what is typed goes into that argument');
+  f = await field();
+  assert(f && f.value === 'H2', 'Tab goes on to the next cell, the first of the next row: ' + JSON.stringify(f && f.value));
+  await page.keyboard.type('H2b');
+  for (let k = 0; k < 3; k++) { await page.keyboard.press('Tab'); await sleep(200); }      // each opens the next cell once the table is redrawn
+  f = await field();
+  assert(f && f.value === 'H3' && (await doc()).includes('\\trow{H2b}{Table 2}{Fill three years.}\\trow{H3}{}'), 'the argument a macro wraps (\\textbf{#1}) is edited as itself');
+  await page.keyboard.press('Tab');
+  await sleep(200);
+  f = await field();
+  assert(f && f.value === '', 'an empty argument is an empty cell to type in');
+  await page.keyboard.type('Preliminary');
+  await page.keyboard.down('Control'); await page.keyboard.press('Enter'); await page.keyboard.up('Control');
+  await sleep(250);
+  await page.keyboard.type('H4');
+  await page.keyboard.press('Enter');
+  await sleep(200);
+  now = await doc();
+  assert(now.includes('\\trow{H3}{Preliminary}{Check the census result.}\n\\trow{H4}{}{}\n\\bottomrule'), 'Ctrl+Enter adds a row as another call of the macro: ' + JSON.stringify(now.slice(now.indexOf('\\trow{H3}'), now.indexOf('\\trow{H3}') + 70)));
+  tk = await tasks();
+  assert(tk.rows.length === 5 && tk.rows[4][0] === 'H4', 'which is drawn as the new last row');
+  await page.keyboard.press('Escape');
   assert((await state()).errors.length === 0, 'no script errors');
 }

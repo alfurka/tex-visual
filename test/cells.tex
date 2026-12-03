@@ -1,5 +1,6 @@
 \documentclass{article}
 \usepackage{booktabs}
+\newcommand{\trow}[3]{\textbf{#1} & #2 & #3 \\}
 \begin{document}
 Before the tables.
 
@@ -20,6 +21,17 @@ Group & Effect \\
 Treated & 0.12 \\
 Control & 0.03 \\
 \hline
+\end{tabular}
+
+Rows that a macro writes.
+
+\begin{tabular}{lp{3cm}p{8cm}}
+\toprule
+\multicolumn{3}{l}{\textbf{Tasks}} \\
+\midrule
+\trow{H1}{RAIS paragraph}{Write two to four sentences: years, coverage, identifiers, coding, and the terms of access and storage.}
+\trow{H2}{Table 2}{Fill three years.}\trow{H3}{}{Check the census result.}
+\bottomrule
 \end{tabular}
 
 After the tables.

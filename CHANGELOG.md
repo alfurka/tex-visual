@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.2
+
+- A table whose rows a macro of your own writes is drawn as a table. With
+  `\newcommand{\trow}[3]{\taskbox{#1} & #2 & #3 \\}`, a table of `\trow{H1}{where}{what}` lines
+  was one cell that held all of them as text. Now each call is a row and each argument a cell,
+  shown as the macro sets it. A cell is edited in the argument it comes from, and `Cmd+Enter`
+  adds a row as another call of the macro. A macro counts when its body has an `&` or a `\\` of
+  its own.
+- The field a cell is edited in keeps to the width of its column, so the table does not change
+  shape while you type; a narrow cell widens for a few words. In 0.6.1 a long cell took up to
+  60% of the window and pushed the other columns aside.
+- Fixed: a cell whose text took exactly two rows opened with all of it selected, so the next
+  key replaced it. Only a cell of one row opens selected.
+
 ## 0.6.1
 
 - Changes since the last commit, on the page. For a paper kept in git, the new button in the

@@ -348,7 +348,102 @@ function trimCell(src, a, b) {
  * content in src, so a cell can be edited in place. Returns
  * { cols, rows: [{ rule, end, cells: [{ from, to, span, align, para }] }], bottom } or null.
  */
-export function tabularModel(src) {
+// ---- rows that a macro of the document writes
+//
+// \newcommand{\trow}[3]{\taskbox{#1} & #2 & #3 \\} and a table of \trow{…}{…}{…} lines: to the table those calls are
+// cells and rows. They are read as TeX reads them, in a copy of the source with the calls written out, and every
+// stretch of that copy remembers where it came from: text of the table itself, text an argument brought, or text
+// of the macro. A cell is then edited where its content is written: in the table, or in the argument.
+
+/** The source with its row macros written out, or null when it calls none. */
+function expandRows(src, macros) {
+  const names = macros ? Object.keys(macros) : [];
+  if (!names.length) return null;
+  const re = new RegExp('\\\\(' + names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![a-zA-Z@])', 'g');
+  const segs = [];
+  let text = '', last = 0, calls = 0, m;
+  const put = (str, s0, call, arg) => { segs.push({ x0: text.length, x1: text.length + str.length, s0, call, arg }); text += str; };
+  while ((m = re.exec(src))) {
+    const ls = src.lastIndexOf('\n', m.index) + 1;
+    if (/(^|[^\\])%/.test(src.slice(ls, m.index))) continue;             // in a comment
+    const mac = macros[m[1]], args = [];
+    let q = m.index + m[0].length;
+    for (let k = 0; k < mac.n; k++) {
+      let a = q;
+      while (a < src.length && /\s/.test(src[a])) a++;
+      const e = src[a] === '{' ? matchBrace(src, a) : -1;
+      if (e < 0) break;
+      args.push({ from: a + 1, to: e });
+      q = e + 1;
+    }
+    if (args.length < mac.n) continue;                                   // not a call the table can read: left as it is
+    const call = { name: m[1], n: mac.n, from: m.index, to: q };
+    put(src.slice(last, m.index), last);
+    mac.body.split(/#(\d)/).forEach((piece, i) => {
+      if (i % 2 === 0) { if (piece) put(piece, -1, call); return; }
+      const a = args[Number(piece) - 1];
+      if (a) put(src.slice(a.from, a.to), a.from, call, Number(piece));
+    });
+    last = q;
+    re.lastIndex = q;
+    calls++;
+  }
+  if (!calls) return null;
+  put(src.slice(last), last);
+  return { text, segs };
+}
+
+/** Where [a, b) of the written-out copy stands in the source: { from, to, own } or null when it is nowhere a cell could be edited. */
+function sourceOf(x, a, b) {
+  const plain = [], args = [];
+  for (const g of x.segs) {
+    if (a === b ? (g.x0 > a || g.x1 < a) : (g.x1 <= a || g.x0 >= b)) continue;
+    if (g.s0 < 0) { if (a === b && g.x0 < a && a < g.x1) return null; continue; }      // text of the macro
+    (g.arg ? args : plain).push(g);
+  }
+  if (args.length) {
+    // one argument, however often the macro uses it in the cell (\taskbox{#1}\label{guide:#1}); nothing of the table's own beside it
+    const g = args[0];
+    if (args.some((o) => o.call !== g.call || o.arg !== g.arg) || (a !== b && plain.some((o) => o.x1 > a && o.x0 < b && o.x1 > o.x0))) return null;
+    return { from: g.s0 + Math.max(a, g.x0) - g.x0, to: g.s0 + Math.min(b, g.x1) - g.x0, own: false };
+  }
+  const g = plain.find((o) => o.x0 <= a && b <= o.x1);
+  return g ? { from: g.s0 + a - g.x0, to: g.s0 + b - g.x0, own: true } : null;
+}
+
+/**
+ * The model of a tabular: its columns and its rows of cells. A cell is { from, to, span, align, para }, with
+ * [from, to) the range of its content in the source. In a row that a macro of the document writes (`macros`:
+ * name -> { n, body }), a cell also has `tex`, what it shows, and its range is the argument that holds its
+ * content, or null when it has none of its own to edit.
+ */
+export function tabularModel(src, macros) {
+  const x = expandRows(src, macros);
+  if (!x) return modelOf(src);
+  const model = modelOf(x.text);
+  if (!model) return null;
+  for (const row of model.rows) {
+    for (const c of row.cells) {
+      const at = sourceOf(x, c.from, c.to);
+      if (!at || !at.own) c.tex = x.text.slice(c.from, c.to);
+      if (at && !at.own) {          // the argument without the space around it
+        while (at.from < at.to && /\s/.test(src[at.from])) at.from++;
+        while (at.to > at.from && /\s/.test(src[at.to - 1])) at.to--;
+      }
+      c.from = at ? at.from : null;
+      c.to = at ? at.to : null;
+    }
+    if (row.end == null) continue;
+    // the \\ that ends the row: the table's own, or the macro's; then a row is added after the call, as another call
+    const g = x.segs.find((o) => o.x0 < row.end && row.end <= o.x1);
+    if (g && g.s0 >= 0 && !g.arg) row.end = g.s0 + row.end - g.x0;
+    else if (g && g.call) { row.end = g.call.to; row.add = '\\' + g.call.name + '{}'.repeat(g.call.n); }
+    else row.end = null;
+  }
+  return model;
+}
+
+function modelOf(src) {
   const m = /^\\begin\{([a-zA-Z*]+)\}/.exec(src);
   if (!m) return null;
   let i = m[0].length;
@@ -465,7 +560,7 @@ export function tabularModel(src) {
  * text the table came from (base is where src starts in that text).
  */
 export function tabularHtml(src, ctx = {}, base = 0) {
-  const model = tabularModel(src);
+  const model = tabularModel(src, ctx.meta && ctx.meta.rowMacros);
   if (!model) return null;
   const { rows, bottom } = model;
   const width = Math.max(model.cols.length, ...rows.map((r) => r.cells.reduce((n, c) => n + c.span, 0)));
@@ -475,9 +570,11 @@ export function tabularHtml(src, ctx = {}, base = 0) {
     if (row.rule === 'heavy') cls.push('tv-rule-heavy');
     else if (row.rule === 'light') cls.push('tv-rule-light');
     if (ri === rows.length - 1 && bottom) cls.push(bottom === 'heavy' ? 'tv-rule-bottom-heavy' : 'tv-rule-bottom-light');
-    html += `<tr class="${cls.join(' ')}"${row.end != null ? ` data-end="${base + row.end}"` : ''} data-n="${width}">`;
+    html += `<tr class="${cls.join(' ')}"${row.end != null ? ` data-end="${base + row.end}"` : ''}${row.add ? ` data-add="${esc(row.add)}"` : ''} data-n="${width}">`;
     for (const c of row.cells) {
-      html += `<td style="text-align:${c.align}" data-c="${base + c.from}:${base + c.to}"${c.para ? ' class="tv-para"' : ''}${c.span > 1 ? ` colspan="${c.span}"` : ''}>${texToHtml(src.slice(c.from, c.to), ctx)}</td>`;
+      // a cell of a row that a macro writes shows what the macro makes of it, and is edited in the argument it came from
+      const at = c.from != null ? ` data-c="${base + c.from}:${base + c.to}"` : '';
+      html += `<td style="text-align:${c.align}"${at}${c.para ? ' class="tv-para"' : ''}${c.span > 1 ? ` colspan="${c.span}"` : ''}>${texToHtml(c.tex != null ? c.tex : src.slice(c.from, c.to), ctx)}</td>`;
     }
     html += '</tr>';
   });
