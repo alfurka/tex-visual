@@ -158,7 +158,7 @@ tokenizes the file on each change (a couple of milliseconds for a typical paper)
 | `texVisual.maxWidth` | `46` | width of the text column, in rem |
 | `texVisual.lineNumbers` | `true` | line numbers of the source in the left margin |
 | `texVisual.followCursor` | `true` | keep the visual editor and a text editor on the same file scrolled together |
-| `texVisual.tikzPreview` | `false` | render visible TikZ pictures locally (experimental) |
+| `texVisual.tikzPreview` | `false` | draw TikZ pictures in place, with the bundled engine (experimental) |
 | `texVisual.buildOnSave` | `true` | compile with the LaTeX Workshop recipe when a file is saved from the visual editor |
 
 Colors follow your VS Code theme, light or dark.
@@ -170,11 +170,16 @@ Colors follow your VS Code theme, light or dark.
 - Math is limited to what [KaTeX supports](https://katex.org/docs/supported.html). A formula it
   cannot parse is shown in red with the error as a tooltip. Macros with optional arguments are
   rendered with their default value.
-- Enable `texVisual.tikzPreview` to draw `tikzpicture` blocks. Click a diagram to edit its source;
-  moving the cursor outside the block redraws it. The first visible picture loads a bundled
-  TikZJax worker. It uses supported TikZ libraries, styles, colors and command definitions from
-  the project preamble. Unsupported TeX packages, missing inputs, errors and timeouts leave
-  the source visible. The worker reads only its bundled resources.
+- TikZ pictures stay as source unless you turn on `texVisual.tikzPreview` (experimental). Then a
+  `tikzpicture` is drawn by a TeX engine that ships with the extension
+  ([TikZJax](https://github.com/drgrice1/tikzjax)): nothing leaves your machine and no TeX
+  installation is used. Click a picture to edit its source; it is drawn again when the cursor
+  leaves it. A picture gets the preamble's `\usetikzlibrary`, `\tikzset`, colors and macros
+  (files the preamble inputs and packages of your own included), `amsmath`, `amssymb` and
+  `tikz-cd`, and `pgfplots` when it draws an axis. The engine is not your TeX installation: it
+  has TikZ's libraries, those packages and the Computer Modern fonts, and nothing else. A picture
+  it cannot draw (another package, a font, a file it reads, an error, more than 12 seconds of
+  work) stays as source.
 - `verbatim`, listings and algorithm environments stay as source.
 - Table editing changes what is in the cells and adds rows. Columns, rules and merged cells are
   changed in the source (`</>` on the table). An edit of an `\input` table is undone in that file,

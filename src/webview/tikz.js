@@ -18,15 +18,16 @@ export function disableTikz() {
 }
 
 export class TikzWidget extends WidgetType {
-  constructor(source, setup) {
+  constructor(source, setup, block) {
     super();
     this.source = source;
     this.setup = setup;
+    this.block = block;
     this.key = JSON.stringify([setup, source]);
     this.image = cache.get(this.key);
   }
 
-  eq(other) { return this.key === other.key && this.image === other.image; }
+  eq(other) { return this.key === other.key && this.image === other.image && this.block === other.block; }
   get ready() { return !!this.image; }
   get failed() { return this.image === null; }
 
@@ -36,22 +37,30 @@ export class TikzWidget extends WidgetType {
       image.className = 'tv-tikz';
       image.alt = 'TikZ diagram (click to edit source)';
       image.src = this.image;
+      // A picture on lines of its own stands in the middle of the column, as a figure does.
+      const dom = this.block ? document.createElement('div') : image;
+      if (this.block) { dom.className = 'tv-tikz-block'; dom.append(image); }
       image.addEventListener('mousedown', event => {
         event.preventDefault();
-        const anchor = Math.min(view.posAtDOM(image) + 1, view.state.doc.length);
+        // into the source, past any indentation the widget stands for
+        const from = view.posAtDOM(dom), at = view.state.doc.sliceString(from, from + 200).indexOf('\\begin{tikzpicture}');
+        const anchor = Math.min(from + Math.max(at, 0) + 1, view.state.doc.length);
         view.dispatch({ selection: { anchor } });
         view.focus();
       });
       image.onload = () => view.requestMeasure();
-      return image;
+      return dom;
     }
     const marker = document.createElement('span');
     marker.className = 'tv-tikz-marker';
+    // Draw a picture as it comes near the screen, not only once it is on it: the source is then replaced before it is
+    // read, and the page does not jump under the reader. The scroller is named as the root because a margin around the
+    // implicit one is ignored inside a webview's frame.
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
       this.render(view, marker);
-    });
+    }, { root: view.scrollDOM, rootMargin: '60% 0px' });
     marker.observer = observer;
     observer.observe(marker);
     return marker;
@@ -66,15 +75,16 @@ export class TikzWidget extends WidgetType {
       task = runtime.then(module => active === generation ? module.render(this.source, this.setup, boot.tikzRoot) : null);
       pending.set(this.key, task);
     }
-    let result = null;
+    let result = null, error = null;
     try { result = await task; }
-    catch (error) {
-      if (generation === active) { tikzError = String(error); console.debug('TikZ preview:', tikzError); }
-    }
+    catch (e) { error = e; }
     if (generation !== active) return;
-    pending.delete(this.key);
-    if (cache.size >= 32 && !cache.has(this.key)) cache.delete(cache.keys().next().value);
-    cache.set(this.key, result);
+    if (pending.get(this.key) === task) {            // the first of the picture's two markers to hear of it
+      pending.delete(this.key);
+      if (error) { tikzError = String(error); console.debug('TikZ preview:', tikzError); }
+      if (cache.size >= 32 && !cache.has(this.key)) cache.delete(cache.keys().next().value);
+      cache.set(this.key, result);
+    }
     if (marker.isConnected) view.dispatch({ effects: refresh.of(null) });
   }
 

@@ -2,7 +2,7 @@
   "name": "tex-visual",
   "displayName": "TeX Visual",
   "description": "Overleaf-style visual editor for LaTeX: math, headings, references, tables and figures render in place while you edit the .tex source.",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "publisher": "hugosantanna",
   "private": true,
   "license": "MIT",
@@ -38,7 +38,7 @@
     "package": "node build.mjs && vsce package --no-dependencies -o tex-visual.vsix",
     "install-local": "npm run package && code --install-extension tex-visual.vsix --force",
     "pretest": "node build.mjs",
-    "test": "node --test test/scan.test.mjs test/flow.test.mjs test/color.test.mjs test/table.test.mjs test/build.test.mjs test/project.test.mjs && node test/shot.mjs examples/demo.tex .shots test/demo.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/paper.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/lines.scenario.mjs && node test/shot.mjs examples/demo.tex .shots test/fuzz.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/fuzz.scenario.mjs && node test/shot.mjs test/tikz.tex .shots test/tikz.scenario.mjs",
+    "test": "node --test test/scan.test.mjs test/flow.test.mjs test/color.test.mjs test/table.test.mjs test/build.test.mjs test/project.test.mjs test/tikz.test.mjs && node test/shot.mjs examples/demo.tex .shots test/demo.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/paper.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/lines.scenario.mjs && node test/shot.mjs examples/demo.tex .shots test/fuzz.scenario.mjs && node test/shot.mjs examples/paper.tex .shots test/fuzz.scenario.mjs && node test/shot.mjs test/tikz.tex .shots test/tikz.scenario.mjs && node test/shot.mjs test/tikz-engine.tex .shots test/tikz-engine.scenario.mjs",
     "test:e2e": "bash test/e2e/run.sh"
   },
   "contributes": {
@@ -217,7 +217,7 @@
         "texVisual.tikzPreview": {
           "type": "boolean",
           "default": false,
-          "description": "Preview TikZ pictures using a bundled local renderer (experimental)."
+          "markdownDescription": "Draw `tikzpicture` environments in place (experimental). The picture is made by a TeX engine that ships with the extension: nothing leaves your machine and no TeX installation is used. It has TikZ and its libraries, `pgfplots`, `tikz-cd`, `amsmath` and `amssymb`; a picture that needs anything else, or that has an error, stays as source."
         }
       }
     }

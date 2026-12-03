@@ -670,13 +670,22 @@ function build(state) {
 
       case 'verb': {
         skip = t.to;
-        if (mode.tikzPreview && !ext.externalPending && t.env === 'tikzpicture' && !touch(t.from, t.to)) {
-          const picture = new TikzWidget(doc.sliceString(t.from, t.to), sc.meta.tikzSetup);
+        // a picture on lines of its own takes them whole, indentation included: left out, that is an empty row above it
+        const o = own(t.from, t.to), from = o ? o.from : t.from, to = o ? o.to : t.to;
+        if (mode.tikzPreview && !ext.externalPending && t.env === 'tikzpicture' && !touch(from, to)) {
+          const src = doc.sliceString(t.from, t.to);
+          // pgfplots only for a picture that draws an axis: loading it makes every picture several times slower
+          const plots = /\\begin\{[a-z]*axis\*?\}|\\addplot|\\pgfplots/.test(src);
+          const picture = new TikzWidget(src, (plots ? sc.meta.tikzPlots + '\n' : '') + sc.meta.tikzSetup, !!o);
           if (picture.ready) {
-            widget(t.from, t.to, picture, !!own(t.from, t.to));
+            widget(from, to, picture, !!o);
             break;
           }
-          if (!picture.failed) rep(t.from, t.from, Decoration.widget({ widget: picture, side: -1 }));
+          // watched at both ends: a tall picture scrolled to from below, or jumped into, shows its last lines first
+          if (!picture.failed) {
+            rep(t.from, t.from, Decoration.widget({ widget: picture, side: -1 }));
+            rep(t.to, t.to, Decoration.widget({ widget: picture, side: 1 }));
+          }
         }
         if (t.inline) mark(t.from, t.to, 'tv-src');
         else eachLine(t.from, t.to, (l) => addLine(l.from, 'tv-src-line'));

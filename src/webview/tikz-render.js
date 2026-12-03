@@ -74,6 +74,17 @@ async function imageData(svgText, root) {
 const nordic = { 'ø': '{\\o}', 'Ø': '{\\O}', 'æ': '{\\ae}', 'Æ': '{\\AE}', 'å': '{\\aa}', 'Å': '{\\AA}' };
 const texText = value => value.replace(/[øØæÆåÅ]/g, c => nordic[c]);
 
+// What the engine's format gets wrong, put right before the document's own setup:
+// - `~` expands to \ifincsname, a primitive this e-TeX lacks, so every tie was an undefined control sequence;
+// - \$ and a few text symbols default to the TS1 fonts, which are not there: TeX stops to ask for a font and the
+//   picture hangs until the timeout. Take them from the fonts that are (the dollar upright: the italic one is a pound).
+// The document's setup is read with @ a letter: a package of the project's own is part of it.
+const PRELUDE = String.raw`\makeatletter\def~{\nobreakspace{}}`
+  + String.raw`\DeclareTextCommandDefault{\textdollar}{{\upshape\char36\relax}}`
+  + [['bullet', '\\bullet'], ['section', '\\mathsection'], ['dagger', '\\dagger'], ['daggerdbl', '\\ddagger'], ['paragraph', '\\mathparagraph'],
+    ['periodcentered', '\\cdot'], ['degree', '{}^{\\circ}']].map(([name, math]) => `\\DeclareTextCommandDefault{\\text${name}}{\\ensuremath{${math}}}`).join('') + '\n';
+const preamble = setup => PRELUDE + texText(setup) + '\n\\makeatother';
+
 function release(current) {
   if (!current) return;
   current.abort.abort();
@@ -101,7 +112,7 @@ async function renderOne(source, setup, root) {
       current.ready ||= start(current, root);
       const api = await current.ready;
       current.texError = false;
-      const svg = await api.texify(texText(source), { addToPreamble: texText(setup), showConsole: 'true' })
+      const svg = await api.texify(texText(source), { addToPreamble: preamble(setup), showConsole: 'true' })
         .catch(error => { throw current.texError ? Error(current.texError) : error; });
       if (current.texError) throw Error(current.texError);
       return imageData(svg, root);

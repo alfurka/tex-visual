@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.5.0
+
+- TikZ pictures can be drawn in place. With `texVisual.tikzPreview` on, a `tikzpicture` is shown
+  as the picture it makes, drawn by a TeX engine that ships with the extension
+  ([TikZJax](https://github.com/drgrice1/tikzjax), GPL-3.0-or-later). Nothing leaves your machine
+  and no TeX installation is used. Click a picture to edit its source; it is drawn again when the
+  cursor leaves it. A picture on lines of its own stands in the middle of the column, as a figure
+  does. One the engine cannot draw (a package it does not have, an error in the source, more than
+  12 seconds of work) stays as source, as before. The setting is off by default while this is
+  experimental; the engine is loaded the first time a picture comes near the screen, and it makes
+  the extension 8 MB larger. Contributed by Emil Mathias Strøm Halseth
+  ([#1](https://github.com/hugosantanna/tex-visual/issues/1),
+  [#3](https://github.com/hugosantanna/tex-visual/pull/3)).
+- A picture gets what it needs from the preamble: `\usetikzlibrary`, `\tikzset`, colors and
+  macros, from the files the preamble inputs and from packages of your own; `amsmath`, `amssymb`
+  and `tikz-cd` when the document loads them; and `pgfplots` with its `\pgfplotsset`, for a
+  picture that draws an axis. The engine's format is not your document's, so definitions are sent
+  in a form that holds there: `\renewcommand{\headrulewidth}{0pt}` does not stop every picture
+  because the engine has no `fancyhdr`.
+- The engine's own gaps are covered: `~` in a label, `\$` and a few text symbols (`\textbullet`,
+  `\S`, `\dag`, `\P`, `\textdegree`) each stopped a picture, or left it waiting for a font until
+  the timeout.
+- Fixed: a package of your own was not read when it redefined `\documentclass` inside a macro
+  (say, to read another document's body). Only a file that declares a class is a document of its
+  own.
+
 ## 0.4.2
 
 - Fixed: a macro defined in a file that the preamble reaches through a second `\input` was not

@@ -116,3 +116,16 @@ test('a file is not taken for a document of its own because a comment in it says
   assert.ok(ext.rootPreamble.includes('\\newcommand{\\x}{1}'));
   assert.deepEqual(Object.keys(ext.inputs), ['tables/one']);        // the other paper is not part of this one
 });
+
+test('a package that redefines \\documentclass in a macro of its own is still read', async () => {
+  const dir = make({
+    'main.tex': '\\documentclass{article}\n\\usepackage{house}\n\\begin{document}\n\\who\n\\end{document}\n',
+    'house.sty': '\\usetikzlibrary{arrows.meta}\n\\newcommand{\\who}{me}\n'
+      + '\\newcommand{\\hiddeninput}[1]{\\setbox0=\\vbox{\\renewcommand{\\documentclass}[2][]{}\\input{#1}}}\n',
+  });
+  const ext = await gather(dir);
+  assert.deepEqual(rel(dir, ext.preambleFiles), ['house.sty']);
+  const meta = scan('\\begin{document}\n\\who\n', { rootPreamble: ext.rootPreamble }).meta;
+  assert.equal(meta.textMacros.who, 'me');
+  assert.ok(meta.tikzSetup.includes('\\usetikzlibrary{arrows.meta}'), 'and its TikZ libraries reach a picture');
+});

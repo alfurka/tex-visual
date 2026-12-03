@@ -147,6 +147,26 @@ async function run() {
     for (let i = 0; i < 30 && !(ps && ps.katex === 2); i++) { await sleep(400); ps = await dbg({ op: 'state' }); }
     check('split preamble: the view follows the macro file as it is rewritten', ps && ps.katex === 2, ps && ps.katex);
 
+    // a TikZ picture, drawn by the bundled engine inside the real webview: its sandbox, its content-security policy
+    // and its resource service are what the headless run cannot stand in for. Off until the setting says so.
+    const tikz = path.join(dir, 'tikz.tex');
+    fs.writeFileSync(path.join(dir, 'house.sty'), '\\usetikzlibrary{positioning}\n\\definecolor{houseblue}{RGB}{0,57,90}\n');
+    fs.writeFileSync(tikz, '\\documentclass{article}\n\\usepackage{tikz,fancyhdr}\n\\usepackage{house}\n\\renewcommand{\\headrulewidth}{0pt}\n\\begin{document}\nA diagram.\n\n'
+      + '\\begin{figure}\n  \\centering\n  \\begin{tikzpicture}\n    \\node[draw=houseblue] (a) {Price~up: \\$5};\n    \\node[draw, right=1cm of a] (b) {End};\n    \\draw[->] (a) -- (b);\n  \\end{tikzpicture}\n  \\caption{Route}\n\\end{figure}\n\nAfter it.\n\\end{document}\n');
+    await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(tikz), 'texVisual.editor');
+    let ts = null;
+    for (let i = 0; i < 20; i++) { await sleep(400); ts = await dbg({ op: 'state' }); if (ts && ts.text.includes('Price~up') && ts.captions.length) break; }
+    await sleep(1500);
+    ts = await dbg({ op: 'state' });
+    check('TikZ: nothing is drawn while the setting is off', ts && ts.tikzPreview === false && ts.tikzPictures === 0, ts && { on: ts.tikzPreview, pictures: ts.tikzPictures });
+    await vscode.workspace.getConfiguration('texVisual').update('tikzPreview', true, vscode.ConfigurationTarget.Global);
+    for (let i = 0; i < 60; i++) { await sleep(500); ts = await dbg({ op: 'state' }); if (ts && (ts.tikzPictures > 0 || ts.tikzError)) break; }
+    check('TikZ: a picture is drawn in the webview, with a library and a color from a local package', ts && ts.tikzPictures === 1 && !ts.tikzError,
+      ts && { on: ts.tikzPreview, pictures: ts.tikzPictures, error: ts.tikzError, errors: ts.errors });
+    await vscode.workspace.getConfiguration('texVisual').update('tikzPreview', undefined, vscode.ConfigurationTarget.Global);
+    for (let i = 0; i < 10 && ts && ts.tikzPictures > 0; i++) { await sleep(300); ts = await dbg({ op: 'state' }); }
+    check('TikZ: turning the setting off shows the source again', ts && ts.tikzPictures === 0, ts && ts.tikzPictures);
+
     // a table kept in its own file is drawn in place, numbered, and redrawn when the file changes;
     // \\bibliography lists the cited entries
     fs.mkdirSync(path.join(dir, 'tables'), { recursive: true });

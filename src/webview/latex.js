@@ -250,6 +250,9 @@ function composeAccent(base, mark) {
   return (base + mark).normalize('NFC');
 }
 
+// Packages a picture may need that the TikZ engine carries (media/tikz/tex_files). pgfplots is handled apart.
+const TIKZ_PACKAGES = new Set(['amsmath', 'amssymb', 'amsfonts', 'tikz-cd', 'tikz-3dplot', 'hf-tikz']);
+
 /** Read the preamble (and any root-file preamble) for macros, theorem names, title block. */
 export function parsePreamble(src) {
   const text = stripComments(src);
@@ -258,7 +261,7 @@ export function parsePreamble(src) {
     numberWithin: {}, graphicsPaths: [], bibFiles: [], crefNames: {}, the: {}, counters: {},
     textMacros: {}, wrapMacros: {}, colors: {}, svgnames: /\bsvgnames\b/.test(text), hlColor: null,
   };
-  const tikzSetup = [];
+  const tikzSetup = [], tikzPlots = [];      // what a TikZ picture needs of the preamble; pgfplots apart, it is slow to load
   const wraps = {};            // wrapping macros and their bodies
   let style = 'plain';
   const re = /\\([a-zA-Z]+)(\*?)/g;
@@ -269,6 +272,7 @@ export function parsePreamble(src) {
       let i = skipSpace(text, after), macro;
       if (text[i] === '{') { const k = matchBrace(text, i); if (k < 0) continue; macro = text.slice(i + 1, k).trim(); i = k + 1; }
       else { const mm = /^\\[a-zA-Z@]+/.exec(text.slice(i)); if (!mm) continue; macro = mm[0]; i += mm[0].length; }
+      const argsAt = i;
       let nargs = 0, dflt = null;
       let o = readOpt(text, i);
       if (o) { nargs = parseInt(text.slice(o.from + 1, o.to - 1), 10) || 0; i = o.to; o = readOpt(text, i); if (o) { dflt = text.slice(o.from + 1, o.to - 1); i = o.to; } }
@@ -288,7 +292,10 @@ export function parsePreamble(src) {
       }
       meta.defs.push({ name: macro, tex: `{${macro}}${nargs > 0 ? `[${nargs}]` : ''}{${body}}` });
       re.lastIndex = b.to;
-      tikzSetup.push(text.slice(at, b.to));
+      // The engine's format is not the document's: \renewcommand{\headrulewidth} fails there without fancyhdr, and a
+      // \newcommand of a name it happens to have fails too. Either way the definition is the document's, so make it hold.
+      tikzSetup.push(name === 'providecommand' || !/^\\[a-zA-Z@]+$/.test(macro) ? text.slice(at, b.to)
+        : `\\providecommand{${macro}}{}\\renewcommand${star}{${macro}}${text.slice(argsAt, b.to)}`);
     } else if (name === 'def') {
       const mm = /^\s*(\\[a-zA-Z@]+)\s*((?:#\d)*)\s*\{/.exec(text.slice(after));
       if (!mm) continue;
@@ -303,6 +310,7 @@ export function parsePreamble(src) {
       if (!b) continue;
       const macro = text.slice(a.from + 1, a.to - 1).trim();
       meta.defs.push({ name: macro, tex: `{${macro}}{\\operatorname${star}{${text.slice(b.from + 1, b.to - 1)}}}` });
+      if (/^\\[a-zA-Z@]+$/.test(macro)) tikzSetup.push(`\\providecommand{${macro}}{}\\renewcommand{${macro}}{\\mathop{\\mathrm{${text.slice(b.from + 1, b.to - 1)}}}${star ? '' : '\\nolimits'}}`);
       re.lastIndex = b.to;
     } else if (name === 'DeclarePairedDelimiter') {
       const a = readReq(text, after), l = a && readReq(text, a.to), r = l && readReq(text, l.to);
@@ -362,10 +370,23 @@ export function parsePreamble(src) {
       if (a) for (const f of text.slice(a.from + 1, a.to - 1).split(',')) if (f.trim()) meta.bibFiles.push(f.trim());
     } else if (COLOR_DEF.has(name)) {
       const end = readColorDef(text, name, after, meta);
-      if (end) { tikzSetup.push(text.slice(at, end.to)); re.lastIndex = end.to; }
+      // not one found inside a macro's body, where it is written in terms of the macro's arguments (\colorlet{tc}{task#1})
+      if (end) { if (!text.slice(at, end.to).includes('#')) tikzSetup.push(text.slice(at, end.to)); re.lastIndex = end.to; }
     } else if (name === 'tikzset' || name === 'usetikzlibrary') {
       const a = readReq(text, after);
       if (a) { tikzSetup.push(text.slice(at, a.to)); re.lastIndex = a.to; }
+    } else if (name === 'pgfplotsset' || name === 'usepgfplotslibrary') {
+      const a = readReq(text, after);
+      if (a) { tikzPlots.push(text.slice(at, a.to)); re.lastIndex = a.to; }
+    } else if (name === 'usepackage' || name === 'RequirePackage') {
+      const o = readOpt(text, after), a = readReq(text, o ? o.to : after);
+      if (!a) continue;
+      for (let pkg of text.slice(a.from + 1, a.to - 1).split(',')) {
+        pkg = pkg.trim();
+        if (pkg === 'mathtools') pkg = 'amsmath';                 // which it loads
+        if (pkg === 'pgfplots') tikzPlots.push('\\usepackage{pgfplots}');
+        else if (TIKZ_PACKAGES.has(pkg) && !tikzSetup.includes(`\\usepackage{${pkg}}`)) tikzSetup.push(`\\usepackage{${pkg}}`);
+      }
     } else if (name === 'sethlcolor') {
       const a = readReq(text, after);
       if (a) meta.hlColor = text.slice(a.from + 1, a.to - 1);
@@ -376,6 +397,8 @@ export function parsePreamble(src) {
   if (meta.hlColor) meta.hlColor = cssColor(meta.hlColor, null, meta);
   for (const k in wraps) meta.wrapMacros[k] = wrapStyle(wraps[k], meta);
   meta.tikzSetup = tikzSetup.join('\n');
+  // for a picture that draws an axis: the package first, wherever (or whether) the preamble loads it
+  meta.tikzPlots = ['\\usepackage{pgfplots}', ...tikzPlots.filter((x) => x !== '\\usepackage{pgfplots}')].join('\n');
   return meta;
 }
 

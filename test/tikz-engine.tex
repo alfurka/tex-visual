@@ -1,0 +1,36 @@
+\documentclass{article}
+\usepackage{amsmath,amssymb}
+\usepackage{fancyhdr}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+\renewcommand{\headrulewidth}{0pt}
+\newcommand{\E}{\mathbb{E}}
+\begin{document}
+Start here.
+
+\begin{figure}
+  \centering
+  \begin{tikzpicture}
+    \node (a) {Price~up: \$5};
+    \node[right=1cm of a] (b) {$\E[Y]$};
+    \draw[->] (a) -- (b);
+  \end{tikzpicture}
+  \caption{Labels}
+\end{figure}
+
+Between.
+
+\begin{figure}
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[xlabel={$Q$}, ylabel={$P$ (\$/kg)}, width=6cm, height=4cm]
+      \addplot[domain=0:4, samples=5] {4 - x};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Demand}
+\end{figure}
+
+Finish here.
+\end{document}

@@ -237,3 +237,4 @@ span.tv-figure { display: inline-block; padding: 0; }
 
 .tv-tikz-marker { display: inline-block; width: 0; height: 1em; }
 .tv-tikz { max-width: 100%; height: auto; background: white; cursor: text; vertical-align: middle; }
+.tv-tikz-block { text-align: center; padding: 0.4em 0; }
